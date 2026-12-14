@@ -2,14 +2,13 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log"
 	"net/http"
-	"os"
+	"notifyhub/internal/configs"
+	"notifyhub/internal/postgres"
 	"time"
 
-	"github.com/joho/godotenv"
 	"github.com/labstack/echo/v5"
 	"github.com/labstack/echo/v5/middleware"
 )
@@ -21,20 +20,23 @@ func main() {
 }
 
 func run() error {
-	//ENV
-	if err := godotenv.Load("./internal/configs/.env"); err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			log.Printf("Loading .env file not exist: %v", err)
-		} else {
-			return fmt.Errorf("Error  loading .env file: %w", err)
-		}
+	// load configs
+	config, err := configs.LoadConfig()
+	if err != nil {
+		return fmt.Errorf("Load config: %w", err)
 	}
 
-	addr := os.Getenv("HTTP_ADDR")
-	if addr == "" {
-		addr = ":8080"
-	}
+	// db connection
+	ctxDb, cancelCtxDb := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancelCtxDb()
 
+	pool, err := postgres.ConnectDB(ctxDb, config.DatabaseURL)
+	if err != nil {
+		return fmt.Errorf("connect db: %w", err)
+	}
+	defer pool.Close()
+	log.Println("Postgres connected")
+	// Router
 	e := echo.New()
 
 	e.Use(middleware.RequestLogger())
@@ -45,7 +47,7 @@ func run() error {
 	})
 
 	sc := echo.StartConfig{
-		Address: addr,
+		Address: config.HTTPAddr,
 		BeforeServeFunc: func(s *http.Server) error {
 			s.ReadHeaderTimeout = 5 * time.Second
 			s.ReadTimeout = 10 * time.Second
