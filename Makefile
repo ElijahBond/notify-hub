@@ -8,3 +8,10 @@ docker-down:
 
 run:
 	go run cmd/api/main.go
+
+migrate-up:
+	~/go/bin/goose -env $(ENV_FILE) up
+migrate-down:
+	~/go/bin/goose -env $(ENV_FILE) down
+migrate-status:
+	~/go/bin/goose -env $(ENV_FILE) status

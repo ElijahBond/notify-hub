@@ -1,7 +1,6 @@
-AGENTS.md
-README.md
-
 .env
 .env.local
 
 .DS_Store
+*.md
+

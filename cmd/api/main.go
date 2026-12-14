@@ -7,6 +7,9 @@ import (
 	"net/http"
 	"notifyhub/internal/configs"
 	"notifyhub/internal/postgres"
+	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/labstack/echo/v5"
@@ -46,6 +49,10 @@ func run() error {
 		return c.JSON(http.StatusOK, map[string]string{"status": "ok"})
 	})
 
+	// configuration server
+	ctxApp, cancelCtxApp := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer cancelCtxApp()
+
 	sc := echo.StartConfig{
 		Address: config.HTTPAddr,
 		BeforeServeFunc: func(s *http.Server) error {
@@ -54,8 +61,10 @@ func run() error {
 			s.WriteTimeout = 15 * time.Second
 			s.IdleTimeout = 60 * time.Second
 			return nil
-		}}
-	if err := sc.Start(context.Background(), e); err != nil {
+		},
+		GracefulTimeout: 10 * time.Second,
+	}
+	if err := sc.Start(ctxApp, e); err != nil {
 		return fmt.Errorf("failed to start server: %w", err)
 	}
 
