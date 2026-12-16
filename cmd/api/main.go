@@ -4,16 +4,13 @@ import (
 	"context"
 	"fmt"
 	"log"
-	"net/http"
 	"notifyhub/internal/configs"
+	"notifyhub/internal/httpserver"
 	"notifyhub/internal/postgres"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
-
-	"github.com/labstack/echo/v5"
-	"github.com/labstack/echo/v5/middleware"
 )
 
 func main() {
@@ -39,34 +36,9 @@ func run() error {
 	}
 	defer pool.Close()
 	log.Println("Postgres connected")
-	// Router
-	e := echo.New()
-
-	e.Use(middleware.RequestLogger())
-	e.Use(middleware.Recover())
-
-	e.GET("/health", func(c *echo.Context) error {
-		return c.JSON(http.StatusOK, map[string]string{"status": "ok"})
-	})
 
 	// configuration server
 	ctxApp, cancelCtxApp := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer cancelCtxApp()
-
-	sc := echo.StartConfig{
-		Address: config.HTTPAddr,
-		BeforeServeFunc: func(s *http.Server) error {
-			s.ReadHeaderTimeout = 5 * time.Second
-			s.ReadTimeout = 10 * time.Second
-			s.WriteTimeout = 15 * time.Second
-			s.IdleTimeout = 60 * time.Second
-			return nil
-		},
-		GracefulTimeout: 10 * time.Second,
-	}
-	if err := sc.Start(ctxApp, e); err != nil {
-		return fmt.Errorf("failed to start server: %w", err)
-	}
-
-	return nil
+	return httpserver.Start(ctxApp, config.HTTPAddr, pool)
 }

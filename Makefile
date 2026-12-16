@@ -1,4 +1,5 @@
 ENV_FILE = ./internal/configs/.env
+include $(ENV_FILE)
 
 docker-up:
 	docker compose --env-file $(ENV_FILE) up -d
@@ -15,3 +16,7 @@ migrate-down:
 	~/go/bin/goose -env $(ENV_FILE) down
 migrate-status:
 	~/go/bin/goose -env $(ENV_FILE) status
+
+# test database
+migrate-test-up:
+	@GOOSE_DBSTRING=$(TEST_DATABASE_URL) ~/go/bin/goose -env $(ENV_FILE) up
