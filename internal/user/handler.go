@@ -9,7 +9,8 @@ import (
 )
 
 type Handler struct {
-	service *Service
+	service      *Service
+	cookieSecure bool
 }
 
 type RegisterRequest struct {
@@ -18,8 +19,13 @@ type RegisterRequest struct {
 	Password string `json:"password"`
 }
 
-func NewHandler(service *Service) *Handler {
-	return &Handler{service: service}
+type LoginRequest struct {
+	Email    string `json:"email"`
+	Password string `json:"password"`
+}
+
+func NewHandler(service *Service, cookieSercure bool) *Handler {
+	return &Handler{service: service, cookieSecure: cookieSercure}
 }
 
 func (h *Handler) RegisterUser(c *echo.Context) error {
@@ -51,4 +57,51 @@ func (h *Handler) RegisterUser(c *echo.Context) error {
 	}
 
 	return c.JSON(http.StatusCreated, map[string]string{"message": "user registered successfully"})
+}
+
+func (h *Handler) LoginUser(c *echo.Context) error {
+	contentType := c.Request().Header.Get(echo.HeaderContentType)
+	mediaType, _, err := mime.ParseMediaType(contentType)
+	if err != nil || mediaType != echo.MIMEApplicationJSON {
+		return echo.NewHTTPError(http.StatusUnsupportedMediaType, "required only JSON media type")
+	}
+
+	var req LoginRequest
+	if err = c.Bind(&req); err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, "invalid JSON")
+	}
+
+	authTokens, err := h.service.Login(c.Request().Context(), req.Email, req.Password)
+	if err != nil {
+		if errors.Is(err, ErrIncorrectEmail) {
+			return echo.NewHTTPError(http.StatusBadRequest, ErrIncorrectEmail.Error())
+		}
+		if errors.Is(err, ErrInvalidCredentials) {
+			return echo.NewHTTPError(http.StatusBadRequest, ErrInvalidCredentials.Error())
+		}
+		return echo.NewHTTPError(http.StatusInternalServerError, "internal server error")
+	}
+
+	accessCookie := http.Cookie{
+		Name:     "access_token",
+		Value:    authTokens.AccessToken,
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   h.cookieSecure,
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   900,
+	}
+	refreshCookie := http.Cookie{
+		Name:     "refresh_token",
+		Value:    authTokens.RefreshToken,
+		Path:     "/refresh",
+		HttpOnly: true,
+		Secure:   h.cookieSecure,
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   604800,
+	}
+
+	c.SetCookie(&accessCookie)
+	c.SetCookie(&refreshCookie)
+	return c.NoContent(http.StatusNoContent)
 }

@@ -24,10 +24,13 @@ func (r Role) IsValid() bool {
 	return true
 }
 
-var ErrIncorrectName error = errors.New("name must not be empty")
-var ErrIncorrectEmail error = errors.New("incorrect email")
-var ErrIncorrectPassword error = errors.New("incorrect password")
-var ErrEmailAlreadyExists error = errors.New("email already exists")
+var (
+	ErrIncorrectName      error = errors.New("name must not be empty")
+	ErrIncorrectEmail     error = errors.New("incorrect email")
+	ErrIncorrectPassword  error = errors.New("incorrect password")
+	ErrEmailAlreadyExists error = errors.New("email already exists")
+	ErrUserNotFound       error = errors.New("user not found")
+)
 
 type User struct {
 	id             int64

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"notifyhub/internal/configs"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -11,16 +12,16 @@ import (
 	"github.com/labstack/echo/v5/middleware"
 )
 
-func Start(ctx context.Context, addr string, pool *pgxpool.Pool) error {
+func Start(ctx context.Context, config configs.Config, pool *pgxpool.Pool) error {
 	e := echo.New()
 
 	e.Use(middleware.RequestLogger())
 	e.Use(middleware.Recover())
 
-	RegisterRoutes(e, pool)
+	RegisterRoutes(e, pool, config)
 
 	sc := echo.StartConfig{
-		Address: addr,
+		Address: config.HTTPAddr,
 		BeforeServeFunc: func(s *http.Server) error {
 			s.ReadHeaderTimeout = 5 * time.Second
 			s.ReadTimeout = 10 * time.Second

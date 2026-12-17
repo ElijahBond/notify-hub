@@ -40,5 +40,5 @@ func run() error {
 	// configuration server
 	ctxApp, cancelCtxApp := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer cancelCtxApp()
-	return httpserver.Start(ctxApp, config.HTTPAddr, pool)
+	return httpserver.Start(ctxApp, config, pool)
 }
