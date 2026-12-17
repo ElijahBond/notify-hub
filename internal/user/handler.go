@@ -82,9 +82,35 @@ func (h *Handler) LoginUser(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusInternalServerError, "internal server error")
 	}
 
+	h.setAuthCookies(c, authTokens)
+	return c.NoContent(http.StatusNoContent)
+}
+
+func (h *Handler) RefreshToken(c *echo.Context) error {
+	refreshToken, err := c.Cookie("refresh_token")
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, ErrInvalidToken.Error())
+	}
+
+	if refreshToken.Value == "" {
+		return echo.NewHTTPError(http.StatusBadRequest, ErrInvalidToken.Error())
+	}
+
+	tokens, err := h.service.Refresh(c.Request().Context(), refreshToken.Value)
+	if err != nil {
+		if errors.Is(err, ErrInvalidToken) {
+			return echo.NewHTTPError(http.StatusBadRequest, ErrInvalidToken.Error())
+		}
+		return echo.NewHTTPError(http.StatusInternalServerError, "internal server error")
+	}
+	h.setAuthCookies(c, tokens)
+	return c.NoContent(http.StatusNoContent)
+}
+
+func (h *Handler) setAuthCookies(c *echo.Context, tokens AuthTokens) {
 	accessCookie := http.Cookie{
 		Name:     "access_token",
-		Value:    authTokens.AccessToken,
+		Value:    tokens.AccessToken,
 		Path:     "/",
 		HttpOnly: true,
 		Secure:   h.cookieSecure,
@@ -93,7 +119,7 @@ func (h *Handler) LoginUser(c *echo.Context) error {
 	}
 	refreshCookie := http.Cookie{
 		Name:     "refresh_token",
-		Value:    authTokens.RefreshToken,
+		Value:    tokens.RefreshToken,
 		Path:     "/refresh",
 		HttpOnly: true,
 		Secure:   h.cookieSecure,
@@ -103,5 +129,4 @@ func (h *Handler) LoginUser(c *echo.Context) error {
 
 	c.SetCookie(&accessCookie)
 	c.SetCookie(&refreshCookie)
-	return c.NoContent(http.StatusNoContent)
 }

@@ -19,6 +19,7 @@ type userRepository interface {
 	CreateUser(ctx context.Context, u *User) error
 	SearchUserByEmail(ctx context.Context, email string) (*User, error)
 	SaveRefreshToken(ctx context.Context, tokenHash [32]byte, userID int64, expiresAt time.Time) error
+	RotateRefreshToken(ctx context.Context, oldHash, newHash [32]byte, expiresAt time.Time) (int64, error)
 }
 
 type Service struct {
@@ -31,7 +32,15 @@ type AuthTokens struct {
 	RefreshToken string
 }
 
-var ErrInvalidCredentials error = errors.New("invalid email or password")
+const (
+	Issuer   string = "notifyhub"
+	Audience string = "notifyhub-api"
+)
+
+var (
+	ErrInvalidCredentials error = errors.New("invalid email or password")
+	ErrInvalidToken       error = errors.New("invalid token")
+)
 
 func NewService(repo userRepository, privateKey *rsa.PrivateKey) *Service {
 	return &Service{repo: repo, privateKey: privateKey}
@@ -95,19 +104,71 @@ func (s *Service) Register(ctx context.Context, name, email, password string) er
 	return nil
 }
 
+func (s *Service) Refresh(ctx context.Context, refreshToken string) (AuthTokens, error) {
+	refreshTokenHashOld := sha256.Sum256([]byte(refreshToken))
+	refreshTokenNew := generateRefreshToken()
+	refreshTokenHashNew := sha256.Sum256([]byte(refreshTokenNew))
+	expiresAt := time.Now().Add(7 * 24 * time.Hour)
+
+	userID, err := s.repo.RotateRefreshToken(ctx, refreshTokenHashOld, refreshTokenHashNew, expiresAt)
+	if err != nil {
+		return AuthTokens{}, fmt.Errorf("rotate refresh token: %w", err)
+	}
+
+	accessToken, err := s.generateAccessToken(userID)
+	if err != nil {
+		return AuthTokens{}, fmt.Errorf("generate access token: %w", err)
+	}
+
+	return AuthTokens{AccessToken: accessToken, RefreshToken: refreshTokenNew}, nil
+}
+
 func (s *Service) generateAccessToken(userID int64) (string, error) {
 	idString := strconv.FormatInt(userID, 10)
 	timeNow := jwt.NewNumericDate(time.Now())
 
 	claims := jwt.RegisteredClaims{
 		Subject:   idString,
-		Issuer:    "notifyhub",
-		Audience:  []string{"notifyhub-api"},
+		Issuer:    Issuer,
+		Audience:  []string{Audience},
 		IssuedAt:  timeNow,
 		ExpiresAt: jwt.NewNumericDate(timeNow.Add(15 * time.Minute)),
 	}
 
 	return jwt.NewWithClaims(jwt.SigningMethodRS256, claims).SignedString(s.privateKey)
+}
+
+func (s *Service) ValidateAccessToken(token string) (int64, error) {
+	claims := jwt.RegisteredClaims{}
+
+	_, err := jwt.ParseWithClaims(token, &claims, func(t *jwt.Token) (any, error) {
+		return &s.privateKey.PublicKey, nil
+	},
+		jwt.WithValidMethods([]string{jwt.SigningMethodRS256.Alg()}),
+		jwt.WithIssuer(Issuer),
+		jwt.WithAudience(Audience),
+		jwt.WithExpirationRequired(),
+		jwt.WithIssuedAt(),
+	)
+
+	if err != nil {
+		return 0, ErrInvalidToken
+	}
+
+	if claims.IssuedAt == nil {
+		return 0, ErrInvalidToken
+	}
+
+	userID, err := strconv.ParseInt(claims.Subject, 10, 64)
+	if err != nil {
+		return 0, ErrInvalidToken
+	}
+
+	if userID <= 0 {
+		return 0, ErrInvalidToken
+	}
+
+	return userID, nil
 }
 
 func generateRefreshToken() string {

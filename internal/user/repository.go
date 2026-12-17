@@ -15,20 +15,47 @@ type Repository struct {
 	pool *pgxpool.Pool
 }
 
+type executor interface {
+	Exec(ctx context.Context, sql string, arguments ...any) (pgconn.CommandTag, error)
+}
+
 func NewRepository(pool *pgxpool.Pool) *Repository {
 	return &Repository{pool: pool}
 }
 
-func (r *Repository) SaveRefreshToken(ctx context.Context, tokenHash [32]byte, userID int64, expiresAt time.Time) error {
-	sql := `INSERT INTO refresh_tokens (user_id, hash_token, expires_at)
-	VALUES ($1,$2,$3);`
-
-	_, err := r.pool.Exec(ctx, sql, userID, tokenHash[:], expiresAt)
+func (r *Repository) RotateRefreshToken(ctx context.Context, oldHash, newHash [32]byte, expiresAt time.Time) (int64, error) {
+	tx, err := r.pool.Begin(ctx)
 	if err != nil {
-		return fmt.Errorf("save refresh token: %w", err)
+		return 0, fmt.Errorf("rotate refresh token: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	sql := `DELETE FROM refresh_tokens WHERE hash_token = $1 AND expires_at > NOW() RETURNING user_id;`
+	var userID int64
+	err = tx.QueryRow(ctx, sql, oldHash[:]).Scan(&userID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return 0, ErrInvalidToken
+		}
+
+		return 0, fmt.Errorf("delete token error: %w", err)
 	}
 
-	return nil
+	err = insertRefreshToken(ctx, tx, newHash, userID, expiresAt)
+	if err != nil {
+		return 0, err
+	}
+
+	err = tx.Commit(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("commit error: %w", err)
+	}
+
+	return userID, nil
+}
+
+func (r *Repository) SaveRefreshToken(ctx context.Context, tokenHash [32]byte, userID int64, expiresAt time.Time) error {
+	return insertRefreshToken(ctx, r.pool, tokenHash, userID, expiresAt)
 }
 
 func (r *Repository) SearchUserByEmail(ctx context.Context, email string) (*User, error) {
@@ -61,6 +88,18 @@ func (r *Repository) CreateUser(ctx context.Context, u *User) error {
 		}
 
 		return fmt.Errorf("create user: %w", err)
+	}
+
+	return nil
+}
+
+func insertRefreshToken(ctx context.Context, db executor, tokenHash [32]byte, userID int64, expiresAt time.Time) error {
+	sql := `INSERT INTO refresh_tokens (user_id, hash_token, expires_at)
+	VALUES ($1,$2,$3);`
+
+	_, err := db.Exec(ctx, sql, userID, tokenHash[:], expiresAt)
+	if err != nil {
+		return fmt.Errorf("save refresh token: %w", err)
 	}
 
 	return nil

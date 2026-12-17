@@ -19,4 +19,6 @@ func RegisterRoutes(e *echo.Echo, pool *pgxpool.Pool, config configs.Config) {
 	})
 	e.POST("/register", userHandler.RegisterUser)
 	e.POST("/login", userHandler.LoginUser)
+	e.POST("/refresh", userHandler.RefreshToken)
+
 }
