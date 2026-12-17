@@ -3,6 +3,7 @@ package httpserver
 import (
 	"net/http"
 	"notifyhub/internal/configs"
+	"notifyhub/internal/middleware"
 	"notifyhub/internal/user"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -21,4 +22,5 @@ func RegisterRoutes(e *echo.Echo, pool *pgxpool.Pool, config configs.Config) {
 	e.POST("/login", userHandler.LoginUser)
 	e.POST("/refresh", userHandler.RefreshToken)
 
+	e.GET("/me", userHandler.Me, middleware.Auth(userService))
 }

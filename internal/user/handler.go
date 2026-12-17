@@ -13,19 +13,17 @@ type Handler struct {
 	cookieSecure bool
 }
 
-type RegisterRequest struct {
-	Name     string `json:"name"`
-	Email    string `json:"email"`
-	Password string `json:"password"`
-}
-
-type LoginRequest struct {
-	Email    string `json:"email"`
-	Password string `json:"password"`
-}
-
 func NewHandler(service *Service, cookieSercure bool) *Handler {
 	return &Handler{service: service, cookieSecure: cookieSercure}
+}
+
+func (h *Handler) Me(c *echo.Context) error {
+	userPtr, ok := c.Get(CurrentUserKey).(*CurrentUser)
+	if !ok || userPtr == nil {
+		return echo.NewHTTPError(http.StatusInternalServerError, "internal server error")
+	}
+
+	return c.JSON(http.StatusOK, userPtr)
 }
 
 func (h *Handler) RegisterUser(c *echo.Context) error {

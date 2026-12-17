@@ -23,6 +23,21 @@ func NewRepository(pool *pgxpool.Pool) *Repository {
 	return &Repository{pool: pool}
 }
 
+func (r *Repository) GetUserByID(ctx context.Context, userID int64) (*CurrentUser, error) {
+	sql := `SELECT id,name,email,role FROM users WHERE id = $1;`
+
+	var u CurrentUser
+	if err := r.pool.QueryRow(ctx, sql, userID).Scan(&u.ID, &u.Name, &u.Email, &u.Role); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrUserNotFound
+		}
+
+		return nil, fmt.Errorf("get user by id: %w", err)
+	}
+
+	return &u, nil
+}
+
 func (r *Repository) RotateRefreshToken(ctx context.Context, oldHash, newHash [32]byte, expiresAt time.Time) (int64, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {

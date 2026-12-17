@@ -20,6 +20,7 @@ type userRepository interface {
 	SearchUserByEmail(ctx context.Context, email string) (*User, error)
 	SaveRefreshToken(ctx context.Context, tokenHash [32]byte, userID int64, expiresAt time.Time) error
 	RotateRefreshToken(ctx context.Context, oldHash, newHash [32]byte, expiresAt time.Time) (int64, error)
+	GetUserByID(ctx context.Context, userID int64) (*CurrentUser, error)
 }
 
 type Service struct {
@@ -27,23 +28,12 @@ type Service struct {
 	privateKey *rsa.PrivateKey
 }
 
-type AuthTokens struct {
-	AccessToken  string
-	RefreshToken string
-}
-
-const (
-	Issuer   string = "notifyhub"
-	Audience string = "notifyhub-api"
-)
-
-var (
-	ErrInvalidCredentials error = errors.New("invalid email or password")
-	ErrInvalidToken       error = errors.New("invalid token")
-)
-
 func NewService(repo userRepository, privateKey *rsa.PrivateKey) *Service {
 	return &Service{repo: repo, privateKey: privateKey}
+}
+
+func (s *Service) GetUser(ctx context.Context, userID int64) (*CurrentUser, error) {
+	return s.repo.GetUserByID(ctx, userID)
 }
 
 func (s *Service) Login(ctx context.Context, email, password string) (AuthTokens, error) {

@@ -1,35 +1,10 @@
 package user
 
 import (
-	"errors"
 	"fmt"
 	"net/mail"
 	"strings"
 	"time"
-)
-
-type Role string
-
-const (
-	Demo  Role = "demo"
-	Full  Role = "full"
-	Admin Role = "admin"
-)
-
-func (r Role) IsValid() bool {
-	if r != Demo && r != Full && r != Admin {
-		return false
-	}
-
-	return true
-}
-
-var (
-	ErrIncorrectName      error = errors.New("name must not be empty")
-	ErrIncorrectEmail     error = errors.New("incorrect email")
-	ErrIncorrectPassword  error = errors.New("incorrect password")
-	ErrEmailAlreadyExists error = errors.New("email already exists")
-	ErrUserNotFound       error = errors.New("user not found")
 )
 
 type User struct {
@@ -62,6 +37,14 @@ func NewUser(name, email, passwordHash string) (*User, error) {
 		passwordHash: passwordHash,
 		role:         Demo,
 	}, nil
+}
+
+func (r Role) IsValid() bool {
+	if r != Demo && r != Full && r != Admin {
+		return false
+	}
+
+	return true
 }
 
 func normalizeEmail(email string) (string, error) {
