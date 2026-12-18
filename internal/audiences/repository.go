@@ -1,0 +1,88 @@
+package audiences
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"notifyhub/internal/user"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type Repository struct {
+	pool *pgxpool.Pool
+}
+
+func NewRepository(pool *pgxpool.Pool) *Repository {
+	return &Repository{pool: pool}
+}
+
+func (r *Repository) GetAudiences(ctx context.Context, userID int64) ([]Audience, error) {
+	sql := `SELECT id, creator_id, name, invite_token, created_at FROM audiences WHERE creator_id = $1`
+
+	rows, err := r.pool.Query(ctx, sql, userID)
+	if err != nil {
+		return []Audience{}, fmt.Errorf("get audiences error: %w", err)
+	}
+	defer rows.Close()
+
+	audiences := []Audience{}
+	for rows.Next() {
+		var audience Audience
+		if err := rows.Scan(&audience.id, &audience.creatorID, &audience.name, &audience.inviteToken, &audience.createdAt); err != nil {
+			return []Audience{}, fmt.Errorf("scan error: %w", err)
+		}
+
+		audiences = append(audiences, audience)
+	}
+
+	if err = rows.Err(); err != nil {
+		return []Audience{}, fmt.Errorf("rows error: %w", err)
+	}
+
+	return audiences, nil
+}
+
+func (r *Repository) Create(ctx context.Context, audience *Audience) (*Audience, error) {
+	sqlLock := `SELECT role FROM users WHERE id = $1 FOR UPDATE;`
+	sql := `SELECT COUNT(*) FROM audiences WHERE creator_id = $1;`
+
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("tx begin: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	var role user.Role
+	if err = tx.QueryRow(ctx, sqlLock, audience.creatorID).Scan(&role); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, user.ErrUserNotFound
+		}
+		return nil, fmt.Errorf("select user for update: %w", err)
+	}
+
+	if role == user.Demo {
+		var count int
+		if err := tx.QueryRow(ctx, sql, audience.creatorID).Scan(&count); err != nil {
+			return nil, fmt.Errorf("count number of audiences: %w", err)
+		}
+
+		if count >= maxAudience {
+			return nil, ErrExceededAudienceAmount
+		}
+	}
+
+	sqlInsert := `INSERT INTO audiences (creator_id, name, invite_token) 
+	VALUES ($1,$2,$3) RETURNING id, created_at;`
+
+	err = tx.QueryRow(ctx, sqlInsert, audience.creatorID, audience.name, audience.inviteToken).Scan(&audience.id, &audience.createdAt)
+	if err != nil {
+		return nil, fmt.Errorf("insert audience: %w", err)
+	}
+	err = tx.Commit(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("create audience commit error: %w", err)
+	}
+	return audience, nil
+}
