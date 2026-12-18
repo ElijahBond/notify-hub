@@ -23,6 +23,16 @@ func NewRepository(pool *pgxpool.Pool) *Repository {
 	return &Repository{pool: pool}
 }
 
+func (r *Repository) DeleteRefreshToken(ctx context.Context, hash [32]byte) error {
+	sql := `DELETE FROM refresh_tokens WHERE hash_token = $1;`
+
+	_, err := r.pool.Exec(ctx, sql, hash[:])
+	if err != nil {
+		return fmt.Errorf("delete refresh token: %w", err)
+	}
+	return nil
+}
+
 func (r *Repository) GetUserByID(ctx context.Context, userID int64) (*CurrentUser, error) {
 	sql := `SELECT id,name,email,role FROM users WHERE id = $1;`
 

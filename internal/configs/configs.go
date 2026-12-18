@@ -7,16 +7,18 @@ import (
 	"log"
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/joho/godotenv"
 )
 
 type Config struct {
-	HTTPAddr     string
-	DatabaseURL  string
-	PrivateKey   *rsa.PrivateKey
-	CookieSecure bool
+	HTTPAddr       string
+	DatabaseURL    string
+	PrivateKey     *rsa.PrivateKey
+	CookieSecure   bool
+	AllowedOrigins []string
 }
 
 func LoadConfig() (Config, error) {
@@ -71,10 +73,22 @@ func LoadConfig() (Config, error) {
 		return Config{}, fmt.Errorf("error parse cookie secure: %w", err)
 	}
 
+	// AllowedOrigins
+	var origins []string
+	rawOrigins := os.Getenv("ALLOWED_ORIGINS")
+	parts := strings.Split(rawOrigins, ",")
+	for _, origin := range parts {
+		origin = strings.TrimSpace(origin)
+		if origin != "" {
+			origins = append(origins, origin)
+		}
+	}
+
 	return Config{
-		HTTPAddr:     httpAddr,
-		DatabaseURL:  databaseUrl,
-		PrivateKey:   privateKeyPtr,
-		CookieSecure: cs,
+		HTTPAddr:       httpAddr,
+		DatabaseURL:    databaseUrl,
+		PrivateKey:     privateKeyPtr,
+		CookieSecure:   cs,
+		AllowedOrigins: origins,
 	}, nil
 }

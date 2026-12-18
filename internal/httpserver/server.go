@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"notifyhub/internal/configs"
+	mw "notifyhub/internal/middleware"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -17,6 +18,7 @@ func Start(ctx context.Context, config configs.Config, pool *pgxpool.Pool) error
 
 	e.Use(middleware.RequestLogger())
 	e.Use(middleware.Recover())
+	e.Use(mw.MiddlewareCSRF(config.AllowedOrigins))
 
 	RegisterRoutes(e, pool, config)
 

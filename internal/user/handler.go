@@ -17,6 +17,22 @@ func NewHandler(service *Service, cookieSercure bool) *Handler {
 	return &Handler{service: service, cookieSecure: cookieSercure}
 }
 
+func (h *Handler) Logout(c *echo.Context) error {
+	refreshCookie, err := c.Cookie("refresh_token")
+	if err != nil && !errors.Is(err, http.ErrNoCookie) {
+		return echo.NewHTTPError(http.StatusInternalServerError, "internal server error")
+	}
+
+	if refreshCookie != nil && refreshCookie.Value != "" {
+		if err := h.service.Logout(c.Request().Context(), refreshCookie.Value); err != nil {
+			return echo.NewHTTPError(http.StatusInternalServerError, "internal server error")
+		}
+	}
+
+	h.clearAuthCookies(c)
+	return c.NoContent(http.StatusNoContent)
+}
+
 func (h *Handler) Me(c *echo.Context) error {
 	userPtr, ok := c.Get(CurrentUserKey).(*CurrentUser)
 	if !ok || userPtr == nil {
@@ -118,7 +134,7 @@ func (h *Handler) setAuthCookies(c *echo.Context, tokens AuthTokens) {
 	refreshCookie := http.Cookie{
 		Name:     "refresh_token",
 		Value:    tokens.RefreshToken,
-		Path:     "/refresh",
+		Path:     "/session",
 		HttpOnly: true,
 		Secure:   h.cookieSecure,
 		SameSite: http.SameSiteLaxMode,
@@ -126,5 +142,33 @@ func (h *Handler) setAuthCookies(c *echo.Context, tokens AuthTokens) {
 	}
 
 	c.SetCookie(&accessCookie)
+	c.SetCookie(&refreshCookie)
+}
+
+func (h *Handler) clearAuthCookies(c *echo.Context) {
+	accessCookie := http.Cookie{
+		Name:     "access_token",
+		Value:    "",
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   h.cookieSecure,
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   -1,
+	}
+	refreshCookieOld := http.Cookie{
+		Name:     "refresh_token",
+		Value:    "",
+		Path:     "/refresh",
+		HttpOnly: true,
+		Secure:   h.cookieSecure,
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   -1,
+	}
+
+	refreshCookie := refreshCookieOld
+	refreshCookie.Path = "/session"
+
+	c.SetCookie(&accessCookie)
+	c.SetCookie(&refreshCookieOld)
 	c.SetCookie(&refreshCookie)
 }

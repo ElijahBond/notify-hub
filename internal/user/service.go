@@ -21,6 +21,7 @@ type userRepository interface {
 	SaveRefreshToken(ctx context.Context, tokenHash [32]byte, userID int64, expiresAt time.Time) error
 	RotateRefreshToken(ctx context.Context, oldHash, newHash [32]byte, expiresAt time.Time) (int64, error)
 	GetUserByID(ctx context.Context, userID int64) (*CurrentUser, error)
+	DeleteRefreshToken(ctx context.Context, hash [32]byte) error
 }
 
 type Service struct {
@@ -30,6 +31,11 @@ type Service struct {
 
 func NewService(repo userRepository, privateKey *rsa.PrivateKey) *Service {
 	return &Service{repo: repo, privateKey: privateKey}
+}
+
+func (s *Service) Logout(ctx context.Context, refreshToken string) error {
+	refreshTokenHash := sha256.Sum256([]byte(refreshToken))
+	return s.repo.DeleteRefreshToken(ctx, refreshTokenHash)
 }
 
 func (s *Service) GetUser(ctx context.Context, userID int64) (*CurrentUser, error) {
