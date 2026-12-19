@@ -18,6 +18,53 @@ func NewRepository(pool *pgxpool.Pool) *Repository {
 	return &Repository{pool: pool}
 }
 
+func (r *Repository) RenameAudience(ctx context.Context, userID, audienceID int64, newName string) (Audience, error) {
+	sql := `UPDATE audiences SET name = $1
+	WHERE creator_id = $2 AND id = $3
+	RETURNING id, creator_id, name, invite_token, created_at;`
+
+	var audience Audience
+	err := r.pool.QueryRow(ctx, sql, newName, userID, audienceID).Scan(
+		&audience.id,
+		&audience.creatorID,
+		&audience.name,
+		&audience.inviteToken,
+		&audience.createdAt,
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Audience{}, ErrAudienceNotFound
+		}
+		return Audience{}, fmt.Errorf("query rename audience: %w", err)
+	}
+
+	return audience, nil
+}
+
+func (r *Repository) GetAudience(ctx context.Context, userID, audienceID int64) (Audience, error) {
+	sql := `SELECT id, creator_id, name, invite_token, created_at
+	FROM audiences
+	WHERE creator_id = $1 AND id = $2;`
+
+	var audience Audience
+	err := r.pool.QueryRow(ctx, sql, userID, audienceID).Scan(
+		&audience.id,
+		&audience.creatorID,
+		&audience.name,
+		&audience.inviteToken,
+		&audience.createdAt,
+	)
+
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Audience{}, ErrAudienceNotFound
+		}
+		return Audience{}, fmt.Errorf("get audience: %w", err)
+	}
+
+	return audience, nil
+}
+
 func (r *Repository) GetAudiences(ctx context.Context, userID int64) ([]Audience, error) {
 	sql := `SELECT id, creator_id, name, invite_token, created_at FROM audiences WHERE creator_id = $1`
 

@@ -38,4 +38,6 @@ func RegisterRoutes(e *echo.Echo, pool *pgxpool.Pool, config configs.Config) {
 	// audience
 	e.POST("/audiences", audiencesHandler.CreateAudience, middleware.Auth(userService))
 	e.GET("/audiences", audiencesHandler.GetAudiences, middleware.Auth(userService))
+	e.GET("/audiences/:id", audiencesHandler.GetAudience, middleware.Auth(userService))
+	e.PATCH("/audiences/:id", audiencesHandler.RenameAudience, middleware.Auth(userService))
 }

@@ -14,9 +14,9 @@ type Audience struct {
 }
 
 func NewAudience(creatorID int64, name, inviteToken string) (*Audience, error) {
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return nil, ErrInvalidAudienceName
+	name, err := validateName(name)
+	if err != nil {
+		return nil, err
 	}
 
 	if creatorID <= 0 {
@@ -32,4 +32,22 @@ func NewAudience(creatorID int64, name, inviteToken string) (*Audience, error) {
 		name:        name,
 		inviteToken: inviteToken,
 	}, nil
+}
+
+func (a *Audience) Rename(newName string) error {
+	newName, err := validateName(newName)
+	if err != nil {
+		return err
+	}
+
+	a.name = newName
+	return nil
+}
+
+func validateName(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return "", ErrInvalidAudienceName
+	}
+	return name, nil
 }

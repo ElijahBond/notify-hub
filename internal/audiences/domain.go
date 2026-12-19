@@ -10,6 +10,7 @@ var (
 	ErrInvalidCreatorID       error = errors.New("invalid audience creator id")
 	ErrInvalidAudienceToken   error = errors.New("invalid audience token")
 	ErrExceededAudienceAmount error = errors.New("exceeded audience amount")
+	ErrAudienceNotFound       error = errors.New("audience not found")
 )
 
 const (

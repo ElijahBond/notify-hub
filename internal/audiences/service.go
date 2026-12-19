@@ -10,6 +10,8 @@ import (
 type audienceRepository interface {
 	Create(ctx context.Context, audience *Audience) (*Audience, error)
 	GetAudiences(ctx context.Context, user_id int64) ([]Audience, error)
+	GetAudience(ctx context.Context, userID, audienceID int64) (Audience, error)
+	RenameAudience(ctx context.Context, userID, audienceID int64, newName string) (Audience, error)
 }
 
 type Service struct {
@@ -18,6 +20,19 @@ type Service struct {
 
 func NewService(repo audienceRepository) *Service {
 	return &Service{repo: repo}
+}
+
+func (s *Service) RenameAudience(ctx context.Context, userID, audienceID int64, newName string) (Audience, error) {
+	newName, err := validateName(newName)
+	if err != nil {
+		return Audience{}, err
+	}
+
+	return s.repo.RenameAudience(ctx, userID, audienceID, newName)
+}
+
+func (s *Service) GetAudience(ctx context.Context, userID, audienceID int64) (Audience, error) {
+	return s.repo.GetAudience(ctx, userID, audienceID)
 }
 
 func (s *Service) GetAudiences(ctx context.Context, userID int64) ([]Audience, error) {
