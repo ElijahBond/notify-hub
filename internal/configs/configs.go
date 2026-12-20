@@ -19,6 +19,7 @@ type Config struct {
 	PrivateKey     *rsa.PrivateKey
 	CookieSecure   bool
 	AllowedOrigins []string
+	BotToken       string
 }
 
 func LoadConfig() (Config, error) {
@@ -84,11 +85,18 @@ func LoadConfig() (Config, error) {
 		}
 	}
 
+	// telegram bot token
+	botToken := os.Getenv("TELEGRAM_BOT_TOKEN")
+	if botToken == "" {
+		return Config{}, errors.New("missing telegram bot token")
+	}
+
 	return Config{
 		HTTPAddr:       httpAddr,
 		DatabaseURL:    databaseUrl,
 		PrivateKey:     privateKeyPtr,
 		CookieSecure:   cs,
 		AllowedOrigins: origins,
+		BotToken:       botToken,
 	}, nil
 }

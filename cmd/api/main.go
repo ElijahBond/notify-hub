@@ -7,8 +7,10 @@ import (
 	"notifyhub/internal/configs"
 	"notifyhub/internal/httpserver"
 	"notifyhub/internal/postgres"
+	tgbot "notifyhub/internal/tgBot"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -40,5 +42,20 @@ func run() error {
 	// configuration server
 	ctxApp, cancelCtxApp := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer cancelCtxApp()
-	return httpserver.Start(ctxApp, config, pool)
+
+	// bot start
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		err := tgbot.Start(ctxApp, config.BotToken)
+		if err != nil {
+			log.Printf("tg bot: %v", err)
+		}
+	}()
+
+	err = httpserver.Start(ctxApp, config, pool)
+	cancelCtxApp()
+	wg.Wait()
+	return err
 }
