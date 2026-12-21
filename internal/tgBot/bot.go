@@ -4,15 +4,21 @@ import (
 	"context"
 	"errors"
 	"log"
-	"net"
+	"notifyhub/internal/user"
 	"time"
 
 	"github.com/go-telegram/bot"
-	"github.com/go-telegram/bot/models"
 )
 
-func Start(ctx context.Context, botToken string) error {
+func Start(ctx context.Context, botToken string, userService *user.Service) error {
+	handler := NewHandler(userService)
 	backoff := time.Second
+
+	opts := []bot.Option{
+		bot.WithErrorsHandler(errorsHandler),
+		bot.WithShutdownGrace(5 * time.Second),
+		bot.WithDefaultHandler(handler.Handle),
+	}
 
 	var b *bot.Bot
 	var err error
@@ -21,12 +27,6 @@ func Start(ctx context.Context, botToken string) error {
 		case <-ctx.Done():
 			return nil
 		default:
-		}
-
-		opts := []bot.Option{
-			bot.WithErrorsHandler(errorsHandler),
-			bot.WithShutdownGrace(5 * time.Second),
-			bot.WithDefaultHandler(handler),
 		}
 
 		b, err = bot.New(botToken, opts...)
@@ -62,50 +62,4 @@ func Start(ctx context.Context, botToken string) error {
 	b.Start(ctx)
 	log.Println("tg bot stopped")
 	return nil
-}
-
-func handler(ctx context.Context, b *bot.Bot, update *models.Update) {
-	if update.Message == nil {
-		return
-	}
-
-	if update.Message.Text == "" {
-		return
-	}
-
-	if update.Message.Chat.Type != models.ChatTypePrivate {
-		return
-	}
-
-	text := "Неизвестная команда"
-	if update.Message.Text == "/start" {
-		text = "Добро пожаловать в NotifyHub!"
-	}
-
-	params := bot.SendMessageParams{
-		ChatID: update.Message.Chat.ID,
-		Text:   text,
-	}
-
-	_, err := b.SendMessage(ctx, &params)
-	if err != nil {
-		errorsHandler(err)
-		return
-	}
-}
-
-func errorsHandler(err error) {
-	var (
-		e      *bot.TooManyRequestsError
-		netErr net.Error
-	)
-
-	switch {
-	case errors.As(err, &e):
-		log.Println("telegram rate limit exceeded")
-	case errors.As(err, &netErr) && netErr.Timeout():
-		log.Println("telegram request timeout")
-	default:
-		log.Println("telegram API error")
-	}
 }

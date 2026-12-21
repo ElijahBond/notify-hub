@@ -22,15 +22,40 @@ type userRepository interface {
 	RotateRefreshToken(ctx context.Context, oldHash, newHash [32]byte, expiresAt time.Time) (int64, error)
 	GetUserByID(ctx context.Context, userID int64) (*CurrentUser, error)
 	DeleteRefreshToken(ctx context.Context, hash [32]byte) error
+	CreateLink(ctx context.Context, userID int64, tokenHash [32]byte) (time.Time, error)
+	BindTelegram(ctx context.Context, tokenHash [32]byte, telegramUserID int64) error
 }
 
 type Service struct {
-	repo       userRepository
-	privateKey *rsa.PrivateKey
+	repo        userRepository
+	privateKey  *rsa.PrivateKey
+	botUsername string
 }
 
-func NewService(repo userRepository, privateKey *rsa.PrivateKey) *Service {
-	return &Service{repo: repo, privateKey: privateKey}
+func NewService(repo userRepository, privateKey *rsa.PrivateKey, botUsername string) *Service {
+	return &Service{
+		repo:        repo,
+		privateKey:  privateKey,
+		botUsername: botUsername,
+	}
+}
+
+func (s *Service) BindTelegram(ctx context.Context, token string, telegramUserID int64) error {
+	tokenHash := sha256.Sum256([]byte(token))
+	return s.repo.BindTelegram(ctx, tokenHash, telegramUserID)
+}
+
+func (s *Service) CreateLink(ctx context.Context, userID int64) (Link, error) {
+	token := generateToken()
+	tokenHash := sha256.Sum256([]byte(token))
+
+	expiresAt, err := s.repo.CreateLink(ctx, userID, tokenHash)
+	if err != nil {
+		return Link{}, err
+	}
+
+	url := fmt.Sprintf("https://t.me/%s?start=bind_%s", s.botUsername, token)
+	return Link{URL: url, ExpiresAt: expiresAt}, nil
 }
 
 func (s *Service) Logout(ctx context.Context, refreshToken string) error {
@@ -70,7 +95,7 @@ func (s *Service) Login(ctx context.Context, email, password string) (AuthTokens
 		return AuthTokens{}, fmt.Errorf("error generating access token: %w", err)
 	}
 
-	refreshToken := generateRefreshToken()
+	refreshToken := generateToken()
 	refreshTokenHash := sha256.Sum256([]byte(refreshToken))
 
 	expiresAt := time.Now().Add(7 * 24 * time.Hour)
@@ -102,7 +127,7 @@ func (s *Service) Register(ctx context.Context, name, email, password string) er
 
 func (s *Service) Refresh(ctx context.Context, refreshToken string) (AuthTokens, error) {
 	refreshTokenHashOld := sha256.Sum256([]byte(refreshToken))
-	refreshTokenNew := generateRefreshToken()
+	refreshTokenNew := generateToken()
 	refreshTokenHashNew := sha256.Sum256([]byte(refreshTokenNew))
 	expiresAt := time.Now().Add(7 * 24 * time.Hour)
 
@@ -167,7 +192,7 @@ func (s *Service) ValidateAccessToken(token string) (int64, error) {
 	return userID, nil
 }
 
-func generateRefreshToken() string {
+func generateToken() string {
 	b := make([]byte, 32)
 	rand.Read(b)
 	return base64.RawURLEncoding.EncodeToString(b)

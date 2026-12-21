@@ -17,6 +17,20 @@ func NewHandler(service *Service, cookieSercure bool) *Handler {
 	return &Handler{service: service, cookieSecure: cookieSercure}
 }
 
+func (h *Handler) GetLink(c *echo.Context) error {
+	userPtr, err := GetCurrentUser(c)
+	if err != nil {
+		return err
+	}
+
+	link, err := h.service.CreateLink(c.Request().Context(), userPtr.ID)
+	if err != nil {
+		return echo.NewHTTPError(http.StatusInternalServerError, "internal server error")
+	}
+
+	return c.JSON(http.StatusCreated, link)
+}
+
 func (h *Handler) Logout(c *echo.Context) error {
 	refreshCookie, err := c.Cookie("refresh_token")
 	if err != nil && !errors.Is(err, http.ErrNoCookie) {
@@ -34,9 +48,9 @@ func (h *Handler) Logout(c *echo.Context) error {
 }
 
 func (h *Handler) Me(c *echo.Context) error {
-	userPtr, ok := c.Get(CurrentUserKey).(*CurrentUser)
-	if !ok || userPtr == nil {
-		return echo.NewHTTPError(http.StatusInternalServerError, "internal server error")
+	userPtr, err := GetCurrentUser(c)
+	if err != nil {
+		return err
 	}
 
 	return c.JSON(http.StatusOK, userPtr)
@@ -171,4 +185,12 @@ func (h *Handler) clearAuthCookies(c *echo.Context) {
 	c.SetCookie(&accessCookie)
 	c.SetCookie(&refreshCookieOld)
 	c.SetCookie(&refreshCookie)
+}
+
+func GetCurrentUser(c *echo.Context) (*CurrentUser, error) {
+	userPtr, ok := c.Get(CurrentUserKey).(*CurrentUser)
+	if !ok || userPtr == nil {
+		return nil, echo.NewHTTPError(http.StatusInternalServerError, "internal server error")
+	}
+	return userPtr, nil
 }

@@ -19,7 +19,7 @@ func NewHandler(service *Service) *Handler {
 }
 
 func (h *Handler) RenameAudience(c *echo.Context) error {
-	userPtr, err := getCurrentUser(c)
+	userPtr, err := user.GetCurrentUser(c)
 	if err != nil {
 		return err
 	}
@@ -57,7 +57,7 @@ func (h *Handler) RenameAudience(c *echo.Context) error {
 }
 
 func (h *Handler) GetAudience(c *echo.Context) error {
-	userPtr, err := getCurrentUser(c)
+	userPtr, err := user.GetCurrentUser(c)
 	if err != nil {
 		return err
 	}
@@ -80,7 +80,7 @@ func (h *Handler) GetAudience(c *echo.Context) error {
 }
 
 func (h *Handler) GetAudiences(c *echo.Context) error {
-	userPtr, err := getCurrentUser(c)
+	userPtr, err := user.GetCurrentUser(c)
 	if err != nil {
 		return err
 	}
@@ -96,7 +96,7 @@ func (h *Handler) GetAudiences(c *echo.Context) error {
 }
 
 func (h *Handler) CreateAudience(c *echo.Context) error {
-	userPtr, err := getCurrentUser(c)
+	userPtr, err := user.GetCurrentUser(c)
 	if err != nil {
 		return err
 	}
@@ -129,14 +129,6 @@ func (h *Handler) CreateAudience(c *echo.Context) error {
 	resp := toAudienceResponse(*audience)
 
 	return c.JSON(http.StatusCreated, resp)
-}
-
-func getCurrentUser(c *echo.Context) (*user.CurrentUser, error) {
-	userPtr, ok := c.Get(user.CurrentUserKey).(*user.CurrentUser)
-	if !ok || userPtr == nil {
-		return nil, echo.NewHTTPError(http.StatusInternalServerError, "internal server error")
-	}
-	return userPtr, nil
 }
 
 func getAudienceID(c *echo.Context) (int64, error) {

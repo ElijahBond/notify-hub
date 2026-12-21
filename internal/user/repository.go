@@ -23,6 +23,73 @@ func NewRepository(pool *pgxpool.Pool) *Repository {
 	return &Repository{pool: pool}
 }
 
+func (r *Repository) BindTelegram(ctx context.Context, tokenHash [32]byte, telegramUserID int64) error {
+	sql := `SELECT creator_id FROM tg_token
+	WHERE token_hash = $1 AND expires_at > clock_timestamp()
+	FOR UPDATE;`
+
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("BindTelegram tx begin: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	var creatorID int64
+	err = tx.QueryRow(ctx, sql, tokenHash[:]).Scan(&creatorID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrInvalidToken
+		}
+		return fmt.Errorf("bind telegram: %w", err)
+	}
+
+	sqlUpd := `UPDATE users
+	SET telegram_user_id = $1
+	WHERE id = $2 AND telegram_user_id IS NULL;`
+
+	var pgErr *pgconn.PgError
+	tag, err := tx.Exec(ctx, sqlUpd, telegramUserID, creatorID)
+	if err != nil {
+		if errors.As(err, &pgErr) &&
+			pgErr.ConstraintName == "users_telegram_user_id_unique" {
+			return ErrTelegramAlreadyLinked
+		}
+		return fmt.Errorf("update telegram userID error: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrUserAlreadyLinked
+	}
+
+	sqlDeleteToken := `DELETE FROM tg_token WHERE creator_id = $1;`
+	_, err = tx.Exec(ctx, sqlDeleteToken, creatorID)
+	if err != nil {
+		return fmt.Errorf("delete token error: %w", err)
+	}
+
+	if err = tx.Commit(ctx); err != nil {
+		return fmt.Errorf("BindTelegram commit error: %w", err)
+	}
+
+	return nil
+}
+
+func (r *Repository) CreateLink(ctx context.Context, userID int64, tokenHash [32]byte) (time.Time, error) {
+	sql := `INSERT INTO tg_token (creator_id, token_hash)
+	VALUES ($1, $2)
+	ON CONFLICT (creator_id) DO UPDATE
+	SET
+		expires_at = EXCLUDED.expires_at,
+		token_hash = EXCLUDED.token_hash
+		RETURNING expires_at;`
+
+	var expiresAt time.Time
+	if err := r.pool.QueryRow(ctx, sql, userID, tokenHash[:]).Scan(&expiresAt); err != nil {
+		return time.Time{}, fmt.Errorf("insert link error: %w", err)
+	}
+
+	return expiresAt, nil
+}
+
 func (r *Repository) DeleteRefreshToken(ctx context.Context, hash [32]byte) error {
 	sql := `DELETE FROM refresh_tokens WHERE hash_token = $1;`
 
@@ -34,10 +101,12 @@ func (r *Repository) DeleteRefreshToken(ctx context.Context, hash [32]byte) erro
 }
 
 func (r *Repository) GetUserByID(ctx context.Context, userID int64) (*CurrentUser, error) {
-	sql := `SELECT id,name,email,role FROM users WHERE id = $1;`
+	sql := `SELECT id,name,email,role, 
+		telegram_user_id IS NOT NULL AS telegram_linked
+		FROM users WHERE id = $1;`
 
 	var u CurrentUser
-	if err := r.pool.QueryRow(ctx, sql, userID).Scan(&u.ID, &u.Name, &u.Email, &u.Role); err != nil {
+	if err := r.pool.QueryRow(ctx, sql, userID).Scan(&u.ID, &u.Name, &u.Email, &u.Role, &u.TGLinked); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrUserNotFound
 		}

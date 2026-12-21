@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"notifyhub/internal/app"
 	"notifyhub/internal/configs"
 	"notifyhub/internal/postgres"
 	"notifyhub/internal/user"
@@ -44,7 +45,8 @@ func TestConcurrentRegister(t *testing.T) {
 
 	//
 	e := echo.New()
-	RegisterRoutes(e, pool, configs.Config{})
+	svc := app.NewServices(pool, configs.Config{})
+	RegisterRoutes(e, configs.Config{}, svc)
 	srv := httptest.NewServer(e)
 	t.Cleanup(srv.Close)
 

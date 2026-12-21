@@ -2,25 +2,18 @@ package httpserver
 
 import (
 	"net/http"
+	"notifyhub/internal/app"
 	"notifyhub/internal/audiences"
 	"notifyhub/internal/configs"
 	"notifyhub/internal/middleware"
 	"notifyhub/internal/user"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/labstack/echo/v5"
 )
 
-func RegisterRoutes(e *echo.Echo, pool *pgxpool.Pool, config configs.Config) {
-	// user
-	userRepo := user.NewRepository(pool)
-	userService := user.NewService(userRepo, config.PrivateKey)
-	userHandler := user.NewHandler(userService, config.CookieSecure)
-
-	//audience
-	audiencesRepo := audiences.NewRepository(pool)
-	audiencesService := audiences.NewService(audiencesRepo)
-	audiencesHandler := audiences.NewHandler(audiencesService)
+func RegisterRoutes(e *echo.Echo, config configs.Config, services *app.Services) {
+	userHandler := user.NewHandler(services.User, config.CookieSecure)
+	audiencesHandler := audiences.NewHandler(services.Audience)
 
 	e.GET("/health", func(c *echo.Context) error {
 		return c.JSON(http.StatusOK, map[string]string{"status": "ok"})
@@ -33,11 +26,14 @@ func RegisterRoutes(e *echo.Echo, pool *pgxpool.Pool, config configs.Config) {
 	e.POST("/session/refresh", userHandler.RefreshToken)
 	e.POST("/session/logout", userHandler.Logout)
 
-	e.GET("/me", userHandler.Me, middleware.Auth(userService))
+	e.GET("/me", userHandler.Me, middleware.Auth(services.User))
 
 	// audience
-	e.POST("/audiences", audiencesHandler.CreateAudience, middleware.Auth(userService))
-	e.GET("/audiences", audiencesHandler.GetAudiences, middleware.Auth(userService))
-	e.GET("/audiences/:id", audiencesHandler.GetAudience, middleware.Auth(userService))
-	e.PATCH("/audiences/:id", audiencesHandler.RenameAudience, middleware.Auth(userService))
+	e.POST("/audiences", audiencesHandler.CreateAudience, middleware.Auth(services.User))
+	e.GET("/audiences", audiencesHandler.GetAudiences, middleware.Auth(services.User))
+	e.GET("/audiences/:id", audiencesHandler.GetAudience, middleware.Auth(services.User))
+	e.PATCH("/audiences/:id", audiencesHandler.RenameAudience, middleware.Auth(services.User))
+
+	// tg bot
+	e.POST("/me/telegram/link", userHandler.GetLink, middleware.Auth(services.User))
 }

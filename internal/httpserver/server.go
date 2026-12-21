@@ -4,23 +4,27 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"notifyhub/internal/app"
 	"notifyhub/internal/configs"
 	mw "notifyhub/internal/middleware"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/labstack/echo/v5"
 	"github.com/labstack/echo/v5/middleware"
 )
 
-func Start(ctx context.Context, config configs.Config, pool *pgxpool.Pool) error {
+func Start(
+	ctx context.Context,
+	config configs.Config,
+	services *app.Services,
+) error {
 	e := echo.New()
 
 	e.Use(middleware.RequestLogger())
 	e.Use(middleware.Recover())
 	e.Use(mw.MiddlewareCSRF(config.AllowedOrigins))
 
-	RegisterRoutes(e, pool, config)
+	RegisterRoutes(e, config, services)
 
 	sc := echo.StartConfig{
 		Address: config.HTTPAddr,

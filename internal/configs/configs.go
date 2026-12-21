@@ -20,6 +20,7 @@ type Config struct {
 	CookieSecure   bool
 	AllowedOrigins []string
 	BotToken       string
+	BotUsername    string
 }
 
 func LoadConfig() (Config, error) {
@@ -85,10 +86,15 @@ func LoadConfig() (Config, error) {
 		}
 	}
 
-	// telegram bot token
+	// telegram bot
 	botToken := os.Getenv("TELEGRAM_BOT_TOKEN")
 	if botToken == "" {
 		return Config{}, errors.New("missing telegram bot token")
+	}
+
+	botUsername := os.Getenv("TELEGRAM_BOT_USERNAME")
+	if botUsername == "" {
+		return Config{}, errors.New("missing telegram bot name")
 	}
 
 	return Config{
@@ -98,5 +104,6 @@ func LoadConfig() (Config, error) {
 		CookieSecure:   cs,
 		AllowedOrigins: origins,
 		BotToken:       botToken,
+		BotUsername:    botUsername,
 	}, nil
 }
