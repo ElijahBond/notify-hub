@@ -15,11 +15,19 @@ type audienceRepository interface {
 }
 
 type Service struct {
-	repo audienceRepository
+	repo        audienceRepository
+	botUsername string
 }
 
-func NewService(repo audienceRepository) *Service {
-	return &Service{repo: repo}
+func NewService(repo audienceRepository, botUsername string) *Service {
+	return &Service{
+		repo:        repo,
+		botUsername: botUsername,
+	}
+}
+
+func (s *Service) CreateSubscriptionLink(token string) string {
+	return fmt.Sprintf("https://t.me/%v?start=sub_%v", s.botUsername, token)
 }
 
 func (s *Service) RenameAudience(ctx context.Context, userID, audienceID int64, newName string) (Audience, error) {

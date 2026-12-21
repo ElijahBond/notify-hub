@@ -4,14 +4,20 @@ import (
 	"context"
 	"errors"
 	"log"
+	"notifyhub/internal/subscription"
 	"notifyhub/internal/user"
 	"time"
 
 	"github.com/go-telegram/bot"
 )
 
-func Start(ctx context.Context, botToken string, userService *user.Service) error {
-	handler := NewHandler(userService)
+func Start(
+	ctx context.Context,
+	botToken string,
+	userService *user.Service,
+	subscriptionService *subscription.Service,
+) error {
+	handler := NewHandler(userService, subscriptionService)
 	backoff := time.Second
 
 	opts := []bot.Option{

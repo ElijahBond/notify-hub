@@ -52,7 +52,7 @@ func (h *Handler) RenameAudience(c *echo.Context) error {
 		}
 	}
 
-	resp := toAudienceResponse(audience)
+	resp := h.toAudienceResponse(audience)
 	return c.JSON(http.StatusOK, resp)
 }
 
@@ -75,7 +75,7 @@ func (h *Handler) GetAudience(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusInternalServerError, "internal server error")
 	}
 
-	resp := toAudienceResponse(audience)
+	resp := h.toAudienceResponse(audience)
 	return c.JSON(http.StatusOK, resp)
 }
 
@@ -90,7 +90,7 @@ func (h *Handler) GetAudiences(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusInternalServerError, "internal server error")
 	}
 
-	resp := convertingToResponse(audiences)
+	resp := h.convertingToResponse(audiences)
 
 	return c.JSON(http.StatusOK, resp)
 }
@@ -126,7 +126,7 @@ func (h *Handler) CreateAudience(c *echo.Context) error {
 		}
 	}
 
-	resp := toAudienceResponse(*audience)
+	resp := h.toAudienceResponse(*audience)
 
 	return c.JSON(http.StatusCreated, resp)
 }
@@ -145,20 +145,22 @@ func getAudienceID(c *echo.Context) (int64, error) {
 	return audienceID, nil
 }
 
-func toAudienceResponse(audience Audience) AudienceResponse {
+func (h *Handler) toAudienceResponse(audience Audience) AudienceResponse {
+	link := h.service.CreateSubscriptionLink(audience.inviteToken)
+
 	return AudienceResponse{
-		ID:          audience.id,
-		Name:        audience.name,
-		InviteToken: audience.inviteToken,
-		CreatedAt:   audience.createdAt,
+		ID:        audience.id,
+		Name:      audience.name,
+		InviteURL: link,
+		CreatedAt: audience.createdAt,
 	}
 }
 
-func convertingToResponse(audiences []Audience) []AudienceResponse {
+func (h *Handler) convertingToResponse(audiences []Audience) []AudienceResponse {
 	resp := make([]AudienceResponse, 0, len(audiences))
 
 	for _, audience := range audiences {
-		resp = append(resp, toAudienceResponse(audience))
+		resp = append(resp, h.toAudienceResponse(audience))
 	}
 
 	return resp

@@ -22,8 +22,8 @@ type CreateAudienceRequest struct {
 }
 
 type AudienceResponse struct {
-	ID          int64     `json:"id"`
-	Name        string    `json:"name"`
-	InviteToken string    `json:"invite_token"`
-	CreatedAt   time.Time `json:"created_at"`
+	ID        int64     `json:"id"`
+	Name      string    `json:"name"`
+	InviteURL string    `json:"invite_url"`
+	CreatedAt time.Time `json:"created_at"`
 }

@@ -3,14 +3,16 @@ package app
 import (
 	"notifyhub/internal/audiences"
 	"notifyhub/internal/configs"
+	"notifyhub/internal/subscription"
 	"notifyhub/internal/user"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type Services struct {
-	User     *user.Service
-	Audience *audiences.Service
+	User         *user.Service
+	Audience     *audiences.Service
+	Subscription *subscription.Service
 }
 
 func NewServices(pool *pgxpool.Pool, config configs.Config) *Services {
@@ -20,10 +22,15 @@ func NewServices(pool *pgxpool.Pool, config configs.Config) *Services {
 
 	//audience
 	audiencesRepo := audiences.NewRepository(pool)
-	audiencesService := audiences.NewService(audiencesRepo)
+	audiencesService := audiences.NewService(audiencesRepo, config.BotUsername)
+
+	//subscription
+	subscriptionRepo := subscription.NewRepository(pool)
+	subscriptionService := subscription.NewService(subscriptionRepo)
 
 	return &Services{
-		User:     userService,
-		Audience: audiencesService,
+		User:         userService,
+		Audience:     audiencesService,
+		Subscription: subscriptionService,
 	}
 }

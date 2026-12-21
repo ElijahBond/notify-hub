@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"net"
+	"notifyhub/internal/subscription"
 	"notifyhub/internal/user"
 	"strings"
 
@@ -13,11 +14,12 @@ import (
 )
 
 type Handler struct {
-	userService *user.Service
+	userService         *user.Service
+	subscriptionService *subscription.Service
 }
 
-func NewHandler(userService *user.Service) *Handler {
-	return &Handler{userService: userService}
+func NewHandler(userService *user.Service, subscriptionService *subscription.Service) *Handler {
+	return &Handler{userService: userService, subscriptionService: subscriptionService}
 }
 
 func (h *Handler) Handle(ctx context.Context, b *bot.Bot, update *models.Update) {
@@ -34,29 +36,12 @@ func (h *Handler) Handle(ctx context.Context, b *bot.Bot, update *models.Update)
 	}
 
 	text := "Неизвестная команда"
-	command, value, found := strings.Cut(update.Message.Text, " ")
+	command, value, _ := strings.Cut(update.Message.Text, " ")
 	switch {
-	case command == "/start" && !found:
-		text = "Добро пожаловать в NotifyHub!"
-	case command == "/start" && found:
-		token, isBind := strings.CutPrefix(value, "bind_")
-		if isBind && token != "" {
-			if update.Message.From != nil {
-				telegramUserID := update.Message.From.ID
-				err := h.userService.BindTelegram(ctx, token, telegramUserID)
-				switch {
-				case err == nil:
-					text = "Аккаунт успешно привязан"
-				case errors.Is(err, user.ErrInvalidToken):
-					text = "Ссылка недействительна или устарела"
-				case errors.Is(err, user.ErrTelegramAlreadyLinked):
-					text = "Этот Telegram уже привязан к другому аккаунту"
-				case errors.Is(err, user.ErrUserAlreadyLinked):
-					text = "К вашему аккаунту уже привязан Telegram"
-				default:
-					text = "Внутренняя ошибка, повторите позже"
-				}
-			}
+	case command == "/start":
+		if update.Message.From != nil {
+			telegramUserID := update.Message.From.ID
+			text = h.handleStart(ctx, value, telegramUserID)
 		}
 	}
 
@@ -69,6 +54,58 @@ func (h *Handler) Handle(ctx context.Context, b *bot.Bot, update *models.Update)
 	if err != nil {
 		errorsHandler(err)
 		return
+	}
+}
+
+func (h *Handler) handleStart(ctx context.Context, value string, telegramUserID int64) string {
+	if value == "" {
+		return "Добро пожаловать в NotifyHub!"
+	}
+
+	command, token, found := strings.Cut(value, "_")
+	if !found || strings.TrimSpace(token) == "" {
+		return "неправильная команда"
+	}
+
+	switch command {
+	case "bind":
+		return h.handleBind(ctx, token, telegramUserID)
+	case "sub":
+		return h.handleSub(ctx, token, telegramUserID)
+	}
+
+	return "неправильная команда"
+}
+
+func (h *Handler) handleSub(ctx context.Context, token string, telegramUserID int64) string {
+	err := h.subscriptionService.Subscribe(ctx, token, telegramUserID)
+	if err != nil {
+		switch {
+		case errors.Is(err, subscription.ErrBrokenLink):
+			return "Недействительная ссылка"
+		case errors.Is(err, subscription.ErrLimitSubsExceed):
+			return "Достигнут лимит подписчиков"
+		default:
+			return "Внутренняя ошибка"
+		}
+	}
+
+	return "успешно подписались"
+}
+
+func (h *Handler) handleBind(ctx context.Context, token string, telegramUserID int64) string {
+	err := h.userService.BindTelegram(ctx, token, telegramUserID)
+	switch {
+	case err == nil:
+		return "Аккаунт успешно привязан"
+	case errors.Is(err, user.ErrInvalidToken):
+		return "Ссылка недействительна или устарела"
+	case errors.Is(err, user.ErrTelegramAlreadyLinked):
+		return "Этот Telegram уже привязан к другому аккаунту"
+	case errors.Is(err, user.ErrUserAlreadyLinked):
+		return "К вашему аккаунту уже привязан Telegram"
+	default:
+		return "Внутренняя ошибка, повторите позже"
 	}
 }
 
