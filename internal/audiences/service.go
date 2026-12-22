@@ -12,6 +12,7 @@ type audienceRepository interface {
 	GetAudiences(ctx context.Context, user_id int64) ([]Audience, error)
 	GetAudience(ctx context.Context, userID, audienceID int64) (Audience, error)
 	RenameAudience(ctx context.Context, userID, audienceID int64, newName string) (Audience, error)
+	GetSubscribers(ctx context.Context, creatorID, audienceID int64) ([]SubscriberInfo, error)
 }
 
 type Service struct {
@@ -24,6 +25,10 @@ func NewService(repo audienceRepository, botUsername string) *Service {
 		repo:        repo,
 		botUsername: botUsername,
 	}
+}
+
+func (s *Service) GetSubscribers(ctx context.Context, creatorID, audienceID int64) ([]SubscriberInfo, error) {
+	return s.repo.GetSubscribers(ctx, creatorID, audienceID)
 }
 
 func (s *Service) CreateSubscriptionLink(token string) string {

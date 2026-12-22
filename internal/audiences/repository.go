@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"notifyhub/internal/user"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -16,6 +17,51 @@ type Repository struct {
 
 func NewRepository(pool *pgxpool.Pool) *Repository {
 	return &Repository{pool: pool}
+}
+
+func (r *Repository) GetSubscribers(ctx context.Context, creatorID, audienceID int64) ([]SubscriberInfo, error) {
+	slq := `SELECT s.subscriber_id, s.subscribed_at
+	FROM subscriptions s
+	RIGHT JOIN audiences a ON a.id = s.audience_id AND s.is_active = TRUE
+	WHERE a.id = $1 
+	AND a.creator_id = $2;`
+
+	rows, err := r.pool.Query(ctx, slq, audienceID, creatorID)
+	if err != nil {
+		return nil, fmt.Errorf("get subscribers query error: %w", err)
+	}
+	defer rows.Close()
+
+	var subsInfo []SubscriberInfo
+	found := false
+	for rows.Next() {
+		found = true
+		var id *int64
+		var subAt *time.Time
+		if err := rows.Scan(&id, &subAt); err != nil {
+			return nil, fmt.Errorf("get subscribers scan error: %w", err)
+		}
+
+		if id == nil {
+			return []SubscriberInfo{}, nil
+		}
+
+		si := SubscriberInfo{
+			ID:           *id,
+			SubscribedAt: *subAt,
+		}
+		subsInfo = append(subsInfo, si)
+	}
+
+	if err = rows.Err(); err != nil {
+		return nil, fmt.Errorf("get subscribers rows.Err error: %w", err)
+	}
+
+	if !found {
+		return nil, ErrAudienceNotFound
+	}
+
+	return subsInfo, nil
 }
 
 func (r *Repository) RenameAudience(ctx context.Context, userID, audienceID int64, newName string) (Audience, error) {
@@ -70,7 +116,7 @@ func (r *Repository) GetAudiences(ctx context.Context, userID int64) ([]Audience
 
 	rows, err := r.pool.Query(ctx, sql, userID)
 	if err != nil {
-		return []Audience{}, fmt.Errorf("get audiences error: %w", err)
+		return nil, fmt.Errorf("get audiences error: %w", err)
 	}
 	defer rows.Close()
 
@@ -78,14 +124,14 @@ func (r *Repository) GetAudiences(ctx context.Context, userID int64) ([]Audience
 	for rows.Next() {
 		var audience Audience
 		if err := rows.Scan(&audience.id, &audience.creatorID, &audience.name, &audience.inviteToken, &audience.createdAt); err != nil {
-			return []Audience{}, fmt.Errorf("scan error: %w", err)
+			return nil, fmt.Errorf("scan error: %w", err)
 		}
 
 		audiences = append(audiences, audience)
 	}
 
 	if err = rows.Err(); err != nil {
-		return []Audience{}, fmt.Errorf("rows error: %w", err)
+		return nil, fmt.Errorf("rows error: %w", err)
 	}
 
 	return audiences, nil

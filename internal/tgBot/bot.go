@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"notifyhub/internal/subscriber"
 	"notifyhub/internal/subscription"
 	"notifyhub/internal/user"
 	"time"
@@ -16,8 +17,9 @@ func Start(
 	botToken string,
 	userService *user.Service,
 	subscriptionService *subscription.Service,
+	subscriberService *subscriber.Service,
 ) error {
-	handler := NewHandler(userService, subscriptionService)
+	handler := NewHandler(userService, subscriptionService, subscriberService)
 	backoff := time.Second
 
 	opts := []bot.Option{

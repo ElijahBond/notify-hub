@@ -27,3 +27,13 @@ type AudienceResponse struct {
 	InviteURL string    `json:"invite_url"`
 	CreatedAt time.Time `json:"created_at"`
 }
+
+type SubscribersResponse struct {
+	Count       int              `json:"count"`
+	Subscribers []SubscriberInfo `json:"subscribers"`
+}
+
+type SubscriberInfo struct {
+	ID           int64     `json:"id"`
+	SubscribedAt time.Time `json:"subscribed_at"`
+}

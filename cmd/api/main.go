@@ -51,7 +51,7 @@ func run() error {
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		err := tgbot.Start(ctxApp, config.BotToken, srv.User, srv.Subscription)
+		err := tgbot.Start(ctxApp, config.BotToken, srv.User, srv.Subscription, srv.Subscriber)
 		if err != nil {
 			log.Printf("tg bot: %v", err)
 		}

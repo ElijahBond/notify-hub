@@ -36,4 +36,7 @@ func RegisterRoutes(e *echo.Echo, config configs.Config, services *app.Services)
 
 	// tg bot
 	e.POST("/me/telegram/link", userHandler.GetLink, middleware.Auth(services.User))
+
+	//subscribers
+	e.GET("/audiences/:id/subscribers", audiencesHandler.GetSubscribers, middleware.Auth(services.User))
 }

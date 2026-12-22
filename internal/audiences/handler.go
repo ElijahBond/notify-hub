@@ -18,6 +18,33 @@ func NewHandler(service *Service) *Handler {
 	return &Handler{service: service}
 }
 
+func (h *Handler) GetSubscribers(c *echo.Context) error {
+	userPtr, err := user.GetCurrentUser(c)
+	if err != nil {
+		return err
+	}
+
+	audienceID, err := getAudienceID(c)
+	if err != nil {
+		return err
+	}
+
+	subscribers, err := h.service.GetSubscribers(c.Request().Context(), userPtr.ID, audienceID)
+	if err != nil {
+		if errors.Is(err, ErrAudienceNotFound) {
+			return echo.NewHTTPError(http.StatusNotFound, ErrAudienceNotFound.Error())
+		}
+		return echo.NewHTTPError(http.StatusInternalServerError, "internal server error")
+	}
+
+	subResp := SubscribersResponse{
+		Count:       len(subscribers),
+		Subscribers: subscribers,
+	}
+
+	return c.JSON(http.StatusOK, subResp)
+}
+
 func (h *Handler) RenameAudience(c *echo.Context) error {
 	userPtr, err := user.GetCurrentUser(c)
 	if err != nil {

@@ -18,6 +18,54 @@ func NewRepository(pool *pgxpool.Pool) *Repository {
 	return &Repository{pool: pool}
 }
 
+func (r *Repository) Unsubscribe(ctx context.Context, subscriptionID, telegramUserID int64) error {
+	slq := `UPDATE subscriptions sbns
+	SET is_active = FALSE,
+		unsubscribed_at = current_timestamp
+	FROM subscribers sub
+	WHERE sub.id = sbns.subscriber_id 
+		AND sub.telegram_user_id=$1 
+		AND sbns.id = $2 
+		AND sbns.is_active = TRUE;`
+
+	_, err := r.pool.Exec(ctx, slq, telegramUserID, subscriptionID)
+	if err != nil {
+		return fmt.Errorf("unsubscribe error: %w", err)
+	}
+
+	return nil
+}
+
+func (r *Repository) GetAll(ctx context.Context, telegramUserID int64) ([]SubscriptionInfo, error) {
+	sql := `SELECT subns.id, a.name 
+	FROM audiences a
+	JOIN subscriptions subns ON subns.audience_id = a.id AND subns.is_active = TRUE
+	JOIN subscribers subs ON subs.id = subns.subscriber_id
+	WHERE subs.telegram_user_id = $1;`
+
+	rows, err := r.pool.Query(ctx, sql, telegramUserID)
+	if err != nil {
+		return []SubscriptionInfo{}, fmt.Errorf("get all subscriptions: %w", err)
+	}
+	defer rows.Close()
+
+	var subs []SubscriptionInfo
+	for rows.Next() {
+		var s SubscriptionInfo
+		if err = rows.Scan(&s.ID, &s.AudienceName); err != nil {
+			return []SubscriptionInfo{}, fmt.Errorf("scan all subscriptions: %w", err)
+		}
+
+		subs = append(subs, s)
+	}
+
+	if err = rows.Err(); err != nil {
+		return []SubscriptionInfo{}, fmt.Errorf("get all subscriptions: %w", err)
+	}
+
+	return subs, nil
+}
+
 func (r *Repository) Subscribe(ctx context.Context, token string, telegramUserID int64) error {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {

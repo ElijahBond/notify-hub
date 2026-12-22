@@ -15,6 +15,11 @@ type Subscription struct {
 	unsubscribedAt *time.Time
 }
 
+type SubscriptionInfo struct {
+	ID           int64
+	AudienceName string
+}
+
 const demoSubscribersLimit = 50
 
 var (
