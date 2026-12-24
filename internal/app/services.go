@@ -2,6 +2,7 @@ package app
 
 import (
 	"notifyhub/internal/audiences"
+	"notifyhub/internal/campaign"
 	"notifyhub/internal/configs"
 	"notifyhub/internal/subscriber"
 	"notifyhub/internal/subscription"
@@ -15,6 +16,7 @@ type Services struct {
 	Audience     *audiences.Service
 	Subscription *subscription.Service
 	Subscriber   *subscriber.Service
+	Campaign     *campaign.Service
 }
 
 func NewServices(pool *pgxpool.Pool, config configs.Config) *Services {
@@ -34,10 +36,15 @@ func NewServices(pool *pgxpool.Pool, config configs.Config) *Services {
 	subscriberRepo := subscriber.NewRepository(pool)
 	subscriberService := subscriber.NewService(subscriberRepo)
 
+	// campaign
+	campRepo := campaign.NewRepository(pool)
+	campService := campaign.NewService(campRepo)
+
 	return &Services{
 		User:         userService,
 		Audience:     audiencesService,
 		Subscription: subscriptionService,
 		Subscriber:   subscriberService,
+		Campaign:     campService,
 	}
 }

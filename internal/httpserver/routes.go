@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"notifyhub/internal/app"
 	"notifyhub/internal/audiences"
+	"notifyhub/internal/campaign"
 	"notifyhub/internal/configs"
 	"notifyhub/internal/middleware"
 	"notifyhub/internal/user"
@@ -14,6 +15,7 @@ import (
 func RegisterRoutes(e *echo.Echo, config configs.Config, services *app.Services) {
 	userHandler := user.NewHandler(services.User, config.CookieSecure)
 	audiencesHandler := audiences.NewHandler(services.Audience)
+	campaignHandler := campaign.NewHandler(services.Campaign)
 
 	e.GET("/health", func(c *echo.Context) error {
 		return c.JSON(http.StatusOK, map[string]string{"status": "ok"})
@@ -37,6 +39,9 @@ func RegisterRoutes(e *echo.Echo, config configs.Config, services *app.Services)
 	// tg bot
 	e.POST("/me/telegram/link", userHandler.GetLink, middleware.Auth(services.User))
 
-	//subscribers
+	// subscribers
 	e.GET("/audiences/:id/subscribers", audiencesHandler.GetSubscribers, middleware.Auth(services.User))
+
+	// campaign
+	e.POST("/campaigns", campaignHandler.CreateCampaign, middleware.Auth(services.User))
 }
