@@ -62,6 +62,7 @@ var (
 	ErrInvalidTime           = errors.New("invalid time")
 	ErrIdempotencyConflict   = errors.New("idempotency conflict")
 	ErrAudienceNotFound      = errors.New("audience not found")
+	ErrCampaignNotFound      = errors.New("campaign not found")
 )
 
 func NewCampaign(

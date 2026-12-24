@@ -9,6 +9,9 @@ import (
 
 type campaignRepository interface {
 	Create(ctx context.Context, campaign *Campaign, hash [32]byte, idempKey string) (*Campaign, bool, error)
+	GetCampaigns(ctx context.Context, userID int64) ([]Campaign, error)
+	GetCampaign(ctx context.Context, userID, campID int64) (Campaign, error)
+	UpdateCampaign(ctx context.Context, newCampaign Campaign) error
 }
 
 type Service struct {
@@ -19,6 +22,32 @@ func NewService(repo campaignRepository) *Service {
 	return &Service{
 		repo: repo,
 	}
+}
+
+func (s *Service) UpdateCampaign(ctx context.Context, userID, campID int64, newMessageText string) error {
+	camp, err := s.repo.GetCampaign(ctx, userID, campID)
+	if err != nil {
+		return fmt.Errorf("update campaign/get campaign: %w", err)
+	}
+
+	msg, err := NewMessage(camp.message.messageType, newMessageText, camp.message.fileID, camp.message.caption)
+	if err != nil {
+		return fmt.Errorf("update campaign/new message: %w", err)
+	}
+
+	if err = camp.UpdateMessage(msg); err != nil {
+		return fmt.Errorf("update campaign/update message: %w", err)
+	}
+
+	return s.repo.UpdateCampaign(ctx, camp)
+}
+
+func (s *Service) GetCampaign(ctx context.Context, userID, campID int64) (Campaign, error) {
+	return s.repo.GetCampaign(ctx, userID, campID)
+}
+
+func (s *Service) GetCampaigns(ctx context.Context, userID int64) ([]Campaign, error) {
+	return s.repo.GetCampaigns(ctx, userID)
 }
 
 func (s *Service) Create(

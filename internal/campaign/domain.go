@@ -7,6 +7,10 @@ type CreateCampaignRequest struct {
 	MessageText string `json:"message_text"`
 }
 
+type UpdateCampaignRequest struct {
+	MessageText string `json:"message_text"`
+}
+
 type CampaignResponse struct {
 	ID             int64          `json:"id"`
 	AudienceID     int64          `json:"audience_id"`

@@ -5,6 +5,7 @@ import (
 	"mime"
 	"net/http"
 	"notifyhub/internal/user"
+	"strconv"
 	"strings"
 
 	"github.com/labstack/echo/v5"
@@ -16,6 +17,87 @@ type Handler struct {
 
 func NewHandler(service *Service) *Handler {
 	return &Handler{service: service}
+}
+
+func (h *Handler) UpdateCampaign(c *echo.Context) error {
+	userPtr, err := user.GetCurrentUser(c)
+	if err != nil {
+		return err
+	}
+
+	campID, err := getCampaignID(c)
+	if err != nil {
+		return err
+	}
+
+	contentType := c.Request().Header.Get(echo.HeaderContentType)
+	mediaType, _, err := mime.ParseMediaType(contentType)
+	if err != nil || mediaType != echo.MIMEApplicationJSON {
+		return echo.NewHTTPError(http.StatusUnsupportedMediaType, "required only JSON media type")
+	}
+
+	var updMessageReq UpdateCampaignRequest
+	if err = c.Bind(&updMessageReq); err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, "invalid JSON")
+	}
+
+	if err = h.service.UpdateCampaign(c.Request().Context(), userPtr.ID, campID, updMessageReq.MessageText); err != nil {
+		switch {
+		case errors.Is(err, ErrTextRequired):
+			return echo.NewHTTPError(http.StatusBadRequest, ErrTextRequired.Error())
+		case errors.Is(err, ErrCampaignNotFound):
+			return echo.NewHTTPError(http.StatusNotFound, ErrCampaignNotFound.Error())
+		case errors.Is(err, ErrInvalidCampaignStatus):
+			return echo.NewHTTPError(http.StatusConflict, ErrInvalidCampaignStatus.Error())
+		default:
+			return echo.NewHTTPError(http.StatusInternalServerError, "internal server error")
+		}
+	}
+
+	return c.NoContent(http.StatusNoContent)
+}
+
+func (h *Handler) GetCampaign(c *echo.Context) error {
+	userPtr, err := user.GetCurrentUser(c)
+	if err != nil {
+		return err
+	}
+
+	campID, err := getCampaignID(c)
+	if err != nil {
+		return err
+	}
+
+	camp, err := h.service.GetCampaign(c.Request().Context(), userPtr.ID, campID)
+	if err != nil {
+		if errors.Is(err, ErrCampaignNotFound) {
+			return echo.NewHTTPError(http.StatusNotFound, ErrCampaignNotFound.Error())
+		}
+		return echo.NewHTTPError(http.StatusInternalServerError, "internal server error")
+	}
+
+	res := toCampaignResponse(&camp)
+	return c.JSON(http.StatusOK, res)
+}
+
+func (h *Handler) GetCampaigns(c *echo.Context) error {
+	userPtr, err := user.GetCurrentUser(c)
+	if err != nil {
+		return err
+	}
+
+	camps, err := h.service.GetCampaigns(c.Request().Context(), userPtr.ID)
+	if err != nil {
+		return echo.NewHTTPError(http.StatusInternalServerError, "internal server error")
+	}
+
+	res := []CampaignResponse{}
+	for _, camp := range camps {
+		r := toCampaignResponse(&camp)
+		res = append(res, r)
+	}
+
+	return c.JSON(http.StatusOK, res)
 }
 
 func (h *Handler) CreateCampaign(c *echo.Context) error {
@@ -63,4 +145,18 @@ func (h *Handler) CreateCampaign(c *echo.Context) error {
 	}
 
 	return c.JSON(httpStatus, resp)
+}
+
+func getCampaignID(c *echo.Context) (int64, error) {
+	idStr := c.Param("id")
+	campaignID, err := strconv.ParseInt(idStr, 10, 64)
+	if err != nil {
+		return 0, echo.NewHTTPError(http.StatusBadRequest, "id must be integer")
+	}
+
+	if campaignID <= 0 {
+		return 0, echo.NewHTTPError(http.StatusBadRequest, "id must be positive integer")
+	}
+
+	return campaignID, nil
 }
