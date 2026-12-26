@@ -18,6 +18,7 @@ type campaignRepository interface {
 	UnscheduleCampaign(ctx context.Context, newCamp Campaign) (Campaign, error)
 	CancelCampaign(ctx context.Context, newCamp Campaign) (Campaign, error)
 	StartCampaign(ctx context.Context, newCamp Campaign) (Campaign, error)
+	ReadyCampaigns(ctx context.Context, cursor *CampaignCursor, currentTime time.Time) ([]ReadyCampaign, error)
 }
 
 type Service struct {
@@ -30,10 +31,36 @@ func NewService(repo campaignRepository) *Service {
 	}
 }
 
+func (s *Service) ReadyCampaigns(ctx context.Context, cursor *CampaignCursor, currentTime time.Time) ([]ReadyCampaign, error) {
+	return s.repo.ReadyCampaigns(ctx, cursor, currentTime)
+}
+
+func (s *Service) StartScheduledCampaign(ctx context.Context, userID, campID int64) error {
+	camp, err := s.repo.GetCampaign(ctx, userID, campID)
+	if err != nil {
+		return fmt.Errorf("start scheduled campaign/get campaign: %w", err)
+	}
+
+	if camp.status != Scheduled {
+		return ErrInvalidCampaignStatus
+	}
+
+	_, err = s.repo.StartCampaign(ctx, camp)
+	if err != nil {
+		return fmt.Errorf("start campaign/save changes: %w", err)
+	}
+
+	return nil
+}
+
 func (s *Service) StartCampaign(ctx context.Context, userID, campID int64) (Campaign, error) {
 	camp, err := s.repo.GetCampaign(ctx, userID, campID)
 	if err != nil {
 		return Campaign{}, fmt.Errorf("start campaign/get campaign: %w", err)
+	}
+
+	if camp.status != Draft {
+		return Campaign{}, ErrInvalidCampaignStatus
 	}
 
 	currentCamp, err := s.repo.StartCampaign(ctx, camp)

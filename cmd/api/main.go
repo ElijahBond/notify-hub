@@ -8,6 +8,7 @@ import (
 	"notifyhub/internal/configs"
 	"notifyhub/internal/httpserver"
 	"notifyhub/internal/postgres"
+	"notifyhub/internal/scheduler"
 	tgbot "notifyhub/internal/tgBot"
 	"os"
 	"os/signal"
@@ -54,6 +55,14 @@ func run() error {
 		err := tgbot.Start(ctxApp, config.BotToken, srv.User, srv.Subscription, srv.Subscriber)
 		if err != nil {
 			log.Printf("tg bot: %v", err)
+		}
+	}()
+	// scheduler
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		if err := scheduler.Start(ctxApp, srv.Campaign); err != nil {
+			log.Printf("scheduler: %v", err)
 		}
 	}()
 

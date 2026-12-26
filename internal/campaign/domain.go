@@ -48,3 +48,18 @@ func toCampaignResponse(c *Campaign) CampaignResponse {
 		ClosedAt:       c.closedAt,
 	}
 }
+
+// scheduler
+
+type ReadyCampaign struct {
+	CampaignID  int64
+	CreatorID   int64
+	ScheduledAt time.Time
+}
+
+type CampaignCursor struct {
+	CampaignID  int64
+	ScheduledAt time.Time
+}
+
+const readyCampaignsBatchSize = 20

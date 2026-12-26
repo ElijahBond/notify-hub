@@ -20,6 +20,45 @@ type Repository struct {
 func NewRepository(pool *pgxpool.Pool) *Repository {
 	return &Repository{pool: pool}
 }
+func (r *Repository) ReadyCampaigns(ctx context.Context, cursor *CampaignCursor, currentTime time.Time) ([]ReadyCampaign, error) {
+	sql := `SELECT id, creator_id, scheduled_at
+			FROM campaigns
+			WHERE status = 'Scheduled' 
+				AND (
+					$1::timestamptz IS NULL
+					OR (scheduled_at > $1)
+					OR (scheduled_at = $1 AND id > $2)
+				)
+				AND scheduled_at <= $4
+			ORDER BY scheduled_at ASC, id ASC
+			LIMIT $3;`
+
+	args := []any{nil, nil, readyCampaignsBatchSize, currentTime}
+	if cursor != nil {
+		args = []any{cursor.ScheduledAt, cursor.CampaignID, readyCampaignsBatchSize, currentTime}
+	}
+
+	rows, err := r.pool.Query(ctx, sql, args...)
+	if err != nil {
+		return []ReadyCampaign{}, fmt.Errorf("ready campaigns/query: %w", err)
+	}
+	defer rows.Close()
+
+	var res []ReadyCampaign
+	for rows.Next() {
+		var rc ReadyCampaign
+		if err := rows.Scan(&rc.CampaignID, &rc.CreatorID, &rc.ScheduledAt); err != nil {
+			return []ReadyCampaign{}, fmt.Errorf("ready campaigns/scan: %w", err)
+		}
+		res = append(res, rc)
+	}
+
+	if err = rows.Err(); err != nil {
+		return []ReadyCampaign{}, fmt.Errorf("ready campaigns/rows err: %w", err)
+	}
+
+	return res, nil
+}
 
 func (r *Repository) StartCampaign(ctx context.Context, newCamp Campaign) (Campaign, error) {
 	tx, err := r.pool.Begin(ctx)
