@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"time"
 )
 
 type campaignRepository interface {
@@ -12,6 +13,11 @@ type campaignRepository interface {
 	GetCampaigns(ctx context.Context, userID int64) ([]Campaign, error)
 	GetCampaign(ctx context.Context, userID, campID int64) (Campaign, error)
 	UpdateCampaign(ctx context.Context, newCampaign Campaign) error
+	ScheduleCampaign(ctx context.Context, newCamp Campaign) (Campaign, error)
+	RescheduleCampaign(ctx context.Context, newCamp Campaign) (Campaign, error)
+	UnscheduleCampaign(ctx context.Context, newCamp Campaign) (Campaign, error)
+	CancelCampaign(ctx context.Context, newCamp Campaign) (Campaign, error)
+	StartCampaign(ctx context.Context, newCamp Campaign) (Campaign, error)
 }
 
 type Service struct {
@@ -24,15 +30,101 @@ func NewService(repo campaignRepository) *Service {
 	}
 }
 
+func (s *Service) StartCampaign(ctx context.Context, userID, campID int64) (Campaign, error) {
+	camp, err := s.repo.GetCampaign(ctx, userID, campID)
+	if err != nil {
+		return Campaign{}, fmt.Errorf("start campaign/get campaign: %w", err)
+	}
+
+	currentCamp, err := s.repo.StartCampaign(ctx, camp)
+	if err != nil {
+		return Campaign{}, fmt.Errorf("start campaign/save changes: %w", err)
+	}
+
+	return currentCamp, nil
+}
+
+func (s *Service) CancelCampaign(ctx context.Context, userID, campID int64) (Campaign, error) {
+	camp, err := s.repo.GetCampaign(ctx, userID, campID)
+	if err != nil {
+		return Campaign{}, fmt.Errorf("cancel campaign/get campaign: %w", err)
+	}
+
+	if err = camp.Cancel(time.Now()); err != nil {
+		return Campaign{}, fmt.Errorf("cancel campaign/validate transition: %w", err)
+	}
+
+	currentCamp, err := s.repo.CancelCampaign(ctx, camp)
+	if err != nil {
+		return Campaign{}, fmt.Errorf("cancel campaign/save changes: %w", err)
+	}
+
+	return currentCamp, nil
+}
+
+func (s *Service) UnscheduleCampaign(ctx context.Context, userID, campID int64) (Campaign, error) {
+	camp, err := s.repo.GetCampaign(ctx, userID, campID)
+	if err != nil {
+		return Campaign{}, fmt.Errorf("unschedule campaign/get campaign: %w", err)
+	}
+
+	if err = camp.Unschedule(); err != nil {
+		return Campaign{}, fmt.Errorf("unschedule campaign/validate transition: %w", err)
+	}
+
+	currentCamp, err := s.repo.UnscheduleCampaign(ctx, camp)
+	if err != nil {
+		return Campaign{}, fmt.Errorf("unschedule campaign/save changes: %w", err)
+	}
+
+	return currentCamp, nil
+}
+
+func (s *Service) RescheduleCampaign(ctx context.Context, userID, campID int64, scheduledAt time.Time) (Campaign, error) {
+	camp, err := s.repo.GetCampaign(ctx, userID, campID)
+	if err != nil {
+		return Campaign{}, fmt.Errorf("reschedule campaign/get campaign: %w", err)
+	}
+
+	if err = camp.Reschedule(time.Now(), scheduledAt); err != nil {
+		return Campaign{}, fmt.Errorf("reschedule campaign/validate transition: %w", err)
+	}
+
+	currentCamp, err := s.repo.RescheduleCampaign(ctx, camp)
+	if err != nil {
+		return Campaign{}, fmt.Errorf("reschedule campaign/save changes: %w", err)
+	}
+
+	return currentCamp, nil
+}
+
+func (s *Service) ScheduleCampaign(ctx context.Context, userID, campID int64, scheduledAt time.Time) (Campaign, error) {
+	camp, err := s.repo.GetCampaign(ctx, userID, campID)
+	if err != nil {
+		return Campaign{}, fmt.Errorf("schedule campaign/get campaign: %w", err)
+	}
+
+	if err = camp.Schedule(time.Now(), scheduledAt); err != nil {
+		return Campaign{}, fmt.Errorf("schedule campaign/validate transition: %w", err)
+	}
+
+	currentCamp, err := s.repo.ScheduleCampaign(ctx, camp)
+	if err != nil {
+		return Campaign{}, fmt.Errorf("schedule campaign/save changes: %w", err)
+	}
+
+	return currentCamp, nil
+}
+
 func (s *Service) UpdateCampaign(ctx context.Context, userID, campID int64, newMessageText string) error {
 	camp, err := s.repo.GetCampaign(ctx, userID, campID)
 	if err != nil {
-		return fmt.Errorf("update campaign/get campaign: %w", err)
+		return fmt.Errorf("update campaign: %w", err)
 	}
 
 	msg, err := NewMessage(camp.message.messageType, newMessageText, camp.message.fileID, camp.message.caption)
 	if err != nil {
-		return fmt.Errorf("update campaign/new message: %w", err)
+		return fmt.Errorf("update campaign: %w", err)
 	}
 
 	if err = camp.UpdateMessage(msg); err != nil {

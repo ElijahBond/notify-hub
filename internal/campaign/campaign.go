@@ -41,11 +41,13 @@ const (
 type CampaignStatus string
 
 const (
-	Draft     CampaignStatus = "Draft"
-	Scheduled CampaignStatus = "Scheduled"
-	Active    CampaignStatus = "Active"
-	Completed CampaignStatus = "Completed"
-	Cancelled CampaignStatus = "Cancelled"
+	Draft           CampaignStatus = "Draft"
+	Scheduled       CampaignStatus = "Scheduled"
+	Active          CampaignStatus = "Active"
+	Completed       CampaignStatus = "Completed"
+	Cancelled       CampaignStatus = "Cancelled"
+	DemoActiveQuota                = 2
+	DemoDailyQuota                 = 5
 )
 
 var (
@@ -63,6 +65,9 @@ var (
 	ErrIdempotencyConflict   = errors.New("idempotency conflict")
 	ErrAudienceNotFound      = errors.New("audience not found")
 	ErrCampaignNotFound      = errors.New("campaign not found")
+	ErrActiveQuotaExceeded   = errors.New("active quota exceeded")
+	ErrDailyQuotaExceeded    = errors.New("daily quota exceeded")
+	ErrAudienceIsEmpty       = errors.New("audience is empty")
 )
 
 func NewCampaign(

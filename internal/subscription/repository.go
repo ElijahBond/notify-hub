@@ -19,18 +19,42 @@ func NewRepository(pool *pgxpool.Pool) *Repository {
 }
 
 func (r *Repository) Unsubscribe(ctx context.Context, subscriptionID, telegramUserID int64) error {
-	slq := `UPDATE subscriptions sbns
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("unsubscribe/begin tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	sql := `SELECT 1
+			FROM audiences a
+			JOIN subscriptions sbns ON sbns.audience_id = a.id
+			JOIN subscribers sub ON sub.id = sbns.subscriber_id
+			WHERE sub.telegram_user_id=$1  AND sbns.id = $2
+			FOR UPDATE OF a;`
+	err = tx.QueryRow(ctx, sql, telegramUserID, subscriptionID).Scan(nil)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		return fmt.Errorf("lock err: %w", err)
+	}
+
+	sql = `UPDATE subscriptions sbns
 	SET is_active = FALSE,
-		unsubscribed_at = current_timestamp
+		unsubscribed_at = statement_timestamp()
 	FROM subscribers sub
 	WHERE sub.id = sbns.subscriber_id 
 		AND sub.telegram_user_id=$1 
 		AND sbns.id = $2 
 		AND sbns.is_active = TRUE;`
 
-	_, err := r.pool.Exec(ctx, slq, telegramUserID, subscriptionID)
+	_, err = tx.Exec(ctx, sql, telegramUserID, subscriptionID)
 	if err != nil {
 		return fmt.Errorf("unsubscribe error: %w", err)
+	}
+
+	if err = tx.Commit(ctx); err != nil {
+		return fmt.Errorf("unsubscribe/commit unsubscribe: %w", err)
 	}
 
 	return nil

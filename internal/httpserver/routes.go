@@ -47,4 +47,10 @@ func RegisterRoutes(e *echo.Echo, config configs.Config, services *app.Services)
 	e.GET("/campaigns", campaignHandler.GetCampaigns, middleware.Auth(services.User))
 	e.GET("/campaigns/:id", campaignHandler.GetCampaign, middleware.Auth(services.User))
 	e.PATCH("/campaigns/:id", campaignHandler.UpdateCampaign, middleware.Auth(services.User))
+
+	e.POST("/campaigns/:id/schedule", campaignHandler.ScheduleCampaign, middleware.Auth(services.User))
+	e.POST("/campaigns/:id/reschedule", campaignHandler.RescheduleCampaign, middleware.Auth(services.User))
+	e.POST("/campaigns/:id/unschedule", campaignHandler.UnscheduleCampaign, middleware.Auth(services.User))
+	e.POST("/campaigns/:id/cancel", campaignHandler.CancelCampaign, middleware.Auth(services.User))
+	e.POST("/campaigns/:id/start", campaignHandler.StartCampaign, middleware.Auth(services.User))
 }

@@ -11,6 +11,10 @@ type UpdateCampaignRequest struct {
 	MessageText string `json:"message_text"`
 }
 
+type ScheduleCampaignRequest struct {
+	ScheduledAt time.Time `json:"scheduled_at"`
+}
+
 type CampaignResponse struct {
 	ID             int64          `json:"id"`
 	AudienceID     int64          `json:"audience_id"`

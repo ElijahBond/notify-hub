@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"notifyhub/internal/user"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -17,6 +19,247 @@ type Repository struct {
 
 func NewRepository(pool *pgxpool.Pool) *Repository {
 	return &Repository{pool: pool}
+}
+
+func (r *Repository) StartCampaign(ctx context.Context, newCamp Campaign) (Campaign, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return Campaign{}, fmt.Errorf("start campaign/begin tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	sqlLock := `SELECT role FROM users WHERE id = $1 FOR UPDATE;`
+	var userRole user.Role
+	if err = tx.QueryRow(ctx, sqlLock, newCamp.creatorID).Scan(&userRole); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Campaign{}, ErrCampaignNotFound
+		}
+		return Campaign{}, fmt.Errorf("start campaign/lock user: %w", err)
+	}
+	//
+	sqlAudienceLock := `SELECT 1 FROM audiences WHERE id = $1 FOR UPDATE;`
+	if err = tx.QueryRow(ctx, sqlAudienceLock, newCamp.audienceID).Scan(nil); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Campaign{}, ErrCampaignNotFound
+		}
+		return Campaign{}, fmt.Errorf("start campaign/audience lock: %w", err)
+	}
+	//
+	currentTime := time.Now()
+	if err = newCamp.Start(currentTime); err != nil {
+		return Campaign{}, fmt.Errorf("start campaign/validate transition: %w", err)
+	}
+	//
+	sqlOneActive := `SELECT EXISTS (
+		SELECT 1
+		FROM subscriptions
+		WHERE audience_id = $1 AND is_active = TRUE);`
+
+	var haveActive bool
+	if err = tx.QueryRow(ctx, sqlOneActive, newCamp.audienceID).Scan(&haveActive); err != nil {
+		return Campaign{}, fmt.Errorf("start campaign/search active subscribers: %w", err)
+	}
+	if !haveActive && newCamp.scheduledAt == nil {
+		return Campaign{}, ErrAudienceIsEmpty
+	}
+	if !haveActive && newCamp.scheduledAt != nil {
+		// установить статус Completed
+		err = newCamp.Complete(time.Now())
+		if err != nil {
+			return Campaign{}, err
+		}
+	}
+
+	if userRole == user.Demo && haveActive {
+		sqlCount := `SELECT COUNT(*) FILTER (WHERE status = 'Active'), 
+			COUNT(*) FILTER (
+				WHERE started_at >= date_trunc('day', $2, 'UTC') 
+				AND started_at<date_trunc('day', $2, 'UTC') + INTERVAL '24 hours'
+				AND counts_toward_daily_quota = TRUE
+				)
+		FROM campaigns 
+		WHERE creator_id = $1 AND mode = 'real';`
+
+		var activeCount, dailyCount int
+		if err = tx.QueryRow(ctx, sqlCount, newCamp.creatorID, currentTime).Scan(&activeCount, &dailyCount); err != nil {
+			return Campaign{}, fmt.Errorf("start campaign/count active campaigns: %w", err)
+		}
+
+		if activeCount >= DemoActiveQuota {
+			return Campaign{}, ErrActiveQuotaExceeded
+		}
+
+		if dailyCount >= DemoDailyQuota {
+			return Campaign{}, ErrDailyQuotaExceeded
+		}
+	}
+
+	//
+	expectedStatus := Draft
+	if newCamp.scheduledAt != nil {
+		expectedStatus = Scheduled
+	}
+	sqlUpd := `UPDATE campaigns
+		SET started_at = $1,
+		status = $2,
+		counts_toward_daily_quota = $3,
+		closed_at = $4
+		WHERE
+			creator_id = $5
+			AND status = $6
+			AND id = $7
+			AND ((status = 'Draft')
+				OR
+				(status = 'Scheduled' AND scheduled_at <= $1))
+		RETURNING audience_id, status, message_type,
+				COALESCE(message_text, ''), COALESCE(message_file_id, ''),
+				COALESCE(message_caption, ''), created_at, scheduled_at,
+				started_at, closed_at;`
+
+	err = tx.QueryRow(
+		ctx,
+		sqlUpd,
+		newCamp.startedAt,
+		newCamp.status,
+		haveActive,
+		newCamp.closedAt,
+		newCamp.creatorID,
+		expectedStatus,
+		newCamp.id,
+	).Scan(
+		&newCamp.audienceID,
+		&newCamp.status,
+		&newCamp.message.messageType,
+		&newCamp.message.text,
+		&newCamp.message.fileID,
+		&newCamp.message.caption,
+		&newCamp.createdAt,
+		&newCamp.scheduledAt,
+		&newCamp.startedAt,
+		&newCamp.closedAt)
+
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			sql := `SELECT EXISTS (
+						SELECT 1
+						FROM campaigns
+						WHERE creator_id = $1 AND id = $2);`
+
+			var isExists bool
+			err = tx.QueryRow(ctx, sql, newCamp.creatorID, newCamp.id).Scan(&isExists)
+			if err != nil {
+				return Campaign{}, err
+			}
+			if !isExists {
+				return Campaign{}, ErrCampaignNotFound
+			}
+
+			return Campaign{}, ErrInvalidCampaignStatus
+		}
+
+		return Campaign{}, fmt.Errorf("start campaign: %w", err)
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return Campaign{}, fmt.Errorf("start campaign/commit updates: %w", err)
+	}
+	return newCamp, nil
+}
+
+func (r *Repository) CancelCampaign(ctx context.Context, newCamp Campaign) (Campaign, error) {
+	sql := `UPDATE campaigns
+			SET closed_at = $1, status = 'Cancelled'
+			WHERE creator_id = $2
+				AND id = $3
+				AND status IN ('Draft', 'Scheduled','Active')
+				AND (started_at IS NULL OR started_at <= $1)
+			RETURNING audience_id, status, message_type,
+				COALESCE(message_text, ''), COALESCE(message_file_id, ''),
+				COALESCE(message_caption, ''), created_at, scheduled_at,
+				started_at, closed_at;`
+
+	var camp Campaign
+	camp.id = newCamp.id
+	camp.creatorID = newCamp.creatorID
+	err := r.pool.QueryRow(ctx, sql, newCamp.closedAt, newCamp.creatorID, newCamp.id).Scan(
+		&camp.audienceID,
+		&camp.status,
+		&camp.message.messageType,
+		&camp.message.text,
+		&camp.message.fileID,
+		&camp.message.caption,
+		&camp.createdAt,
+		&camp.scheduledAt,
+		&camp.startedAt,
+		&camp.closedAt,
+	)
+
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			_, err := r.GetCampaign(ctx, newCamp.creatorID, newCamp.id)
+			if err != nil {
+				return Campaign{}, err
+			}
+			return Campaign{}, ErrInvalidCampaignStatus
+		}
+
+		return Campaign{}, fmt.Errorf("save campaign cancelled: %w", err)
+	}
+
+	return camp, nil
+}
+
+func (r *Repository) UnscheduleCampaign(ctx context.Context, newCamp Campaign) (Campaign, error) {
+	return r.saveSchedule(ctx, newCamp, Scheduled)
+}
+
+func (r *Repository) RescheduleCampaign(ctx context.Context, newCamp Campaign) (Campaign, error) {
+	return r.saveSchedule(ctx, newCamp, Scheduled)
+}
+
+func (r *Repository) ScheduleCampaign(ctx context.Context, newCamp Campaign) (Campaign, error) {
+	return r.saveSchedule(ctx, newCamp, Draft)
+}
+
+func (r *Repository) saveSchedule(ctx context.Context, newCamp Campaign, expectedStatus CampaignStatus) (Campaign, error) {
+	sql := `UPDATE campaigns
+			SET scheduled_at = $1, status = $5
+			WHERE creator_id = $2
+				AND id = $3
+				AND status = $4
+			RETURNING audience_id, status, message_type,
+				COALESCE(message_text, ''), COALESCE(message_file_id, ''),
+				COALESCE(message_caption, ''), created_at, scheduled_at,
+				started_at, closed_at;`
+
+	var camp Campaign
+	camp.id = newCamp.id
+	camp.creatorID = newCamp.creatorID
+	err := r.pool.QueryRow(ctx, sql, newCamp.scheduledAt, newCamp.creatorID, newCamp.id, expectedStatus, newCamp.status).Scan(
+		&camp.audienceID,
+		&camp.status,
+		&camp.message.messageType,
+		&camp.message.text,
+		&camp.message.fileID,
+		&camp.message.caption,
+		&camp.createdAt,
+		&camp.scheduledAt,
+		&camp.startedAt,
+		&camp.closedAt,
+	)
+
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			_, err := r.GetCampaign(ctx, newCamp.creatorID, newCamp.id)
+			if err != nil {
+				return Campaign{}, err
+			}
+			return Campaign{}, ErrInvalidCampaignStatus
+		}
+
+		return Campaign{}, fmt.Errorf("save campaign schedule: %w", err)
+	}
+
+	return camp, nil
 }
 
 func (r *Repository) UpdateCampaign(ctx context.Context, newCampaign Campaign) error {

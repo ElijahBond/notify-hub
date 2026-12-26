@@ -1,12 +1,14 @@
 package campaign
 
 import (
+	"context"
 	"errors"
 	"mime"
 	"net/http"
 	"notifyhub/internal/user"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/labstack/echo/v5"
 )
@@ -17,6 +19,127 @@ type Handler struct {
 
 func NewHandler(service *Service) *Handler {
 	return &Handler{service: service}
+}
+
+func (h *Handler) StartCampaign(c *echo.Context) error {
+	userPtr, err := user.GetCurrentUser(c)
+	if err != nil {
+		return err
+	}
+
+	campID, err := getCampaignID(c)
+	if err != nil {
+		return err
+	}
+
+	camp, err := h.service.StartCampaign(
+		c.Request().Context(),
+		userPtr.ID,
+		campID,
+	)
+	return createScheduleResponse(c, err, camp)
+}
+
+func (h *Handler) CancelCampaign(c *echo.Context) error {
+	userPtr, err := user.GetCurrentUser(c)
+	if err != nil {
+		return err
+	}
+
+	campID, err := getCampaignID(c)
+	if err != nil {
+		return err
+	}
+
+	camp, err := h.service.CancelCampaign(
+		c.Request().Context(),
+		userPtr.ID,
+		campID,
+	)
+	return createScheduleResponse(c, err, camp)
+}
+
+func (h *Handler) UnscheduleCampaign(c *echo.Context) error {
+	userPtr, err := user.GetCurrentUser(c)
+	if err != nil {
+		return err
+	}
+
+	campID, err := getCampaignID(c)
+	if err != nil {
+		return err
+	}
+
+	camp, err := h.service.UnscheduleCampaign(
+		c.Request().Context(),
+		userPtr.ID,
+		campID,
+	)
+
+	return createScheduleResponse(c, err, camp)
+}
+
+func (h *Handler) RescheduleCampaign(c *echo.Context) error {
+	return handleSchedule(c, h.service.RescheduleCampaign)
+}
+
+func (h *Handler) ScheduleCampaign(c *echo.Context) error {
+	return handleSchedule(c, h.service.ScheduleCampaign)
+}
+
+func handleSchedule(c *echo.Context, command func(context.Context, int64, int64, time.Time) (Campaign, error)) error {
+	userPtr, err := user.GetCurrentUser(c)
+	if err != nil {
+		return err
+	}
+
+	campID, err := getCampaignID(c)
+	if err != nil {
+		return err
+	}
+
+	contentType := c.Request().Header.Get(echo.HeaderContentType)
+	mediaType, _, err := mime.ParseMediaType(contentType)
+	if err != nil || mediaType != echo.MIMEApplicationJSON {
+		return echo.NewHTTPError(http.StatusUnsupportedMediaType, "required only JSON media type")
+	}
+
+	var scheduledCampReq ScheduleCampaignRequest
+	if err = c.Bind(&scheduledCampReq); err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, "invalid JSON")
+	}
+
+	camp, err := command(
+		c.Request().Context(),
+		userPtr.ID,
+		campID,
+		scheduledCampReq.ScheduledAt,
+	)
+	return createScheduleResponse(c, err, camp)
+}
+
+func createScheduleResponse(c *echo.Context, err error, camp Campaign) error {
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrInvalidCampaignStatus):
+			return echo.NewHTTPError(http.StatusConflict, ErrInvalidCampaignStatus.Error())
+		case errors.Is(err, ErrCampaignNotFound):
+			return echo.NewHTTPError(http.StatusNotFound, ErrCampaignNotFound.Error())
+		case errors.Is(err, ErrInvalidTime):
+			return echo.NewHTTPError(http.StatusBadRequest, ErrInvalidTime.Error())
+		case errors.Is(err, ErrAudienceIsEmpty):
+			return echo.NewHTTPError(http.StatusConflict, ErrAudienceIsEmpty.Error())
+		case errors.Is(err, ErrActiveQuotaExceeded):
+			return echo.NewHTTPError(http.StatusConflict, ErrActiveQuotaExceeded.Error())
+		case errors.Is(err, ErrDailyQuotaExceeded):
+			return echo.NewHTTPError(http.StatusConflict, ErrDailyQuotaExceeded.Error())
+		default:
+			return echo.NewHTTPError(http.StatusInternalServerError, "internal server error")
+		}
+	}
+
+	res := toCampaignResponse(&camp)
+	return c.JSON(http.StatusOK, res)
 }
 
 func (h *Handler) UpdateCampaign(c *echo.Context) error {
