@@ -3,6 +3,7 @@ package campaign
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"os"
 	"sync"
 	"testing"
@@ -51,6 +52,10 @@ func TestConcurrentCreateCampaign(t *testing.T) {
 	service := NewService(NewRepository(pool))
 	const requests = 8
 	const text = "Тестовая рассылка"
+	msg, err := NewMessage(TextType, text, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
 	key := rand.Text()
 	type result struct {
 		campaign *Campaign
@@ -65,7 +70,7 @@ func TestConcurrentCreateCampaign(t *testing.T) {
 		go func() {
 			ready.Done()
 			<-start
-			c, isNew, err := service.Create(ctx, creatorID, audienceID, text, key)
+			c, isNew, err := service.Create(ctx, creatorID, audienceID, msg, key)
 			results <- result{c, isNew, err}
 		}()
 	}
@@ -105,4 +110,33 @@ func TestConcurrentCreateCampaign(t *testing.T) {
 	if count != 1 || savedID != id {
 		t.Errorf("found %d rows with minimum ID %d, want one row with ID %d", count, savedID, id)
 	}
+
+	t.Run("telegram photo replay", func(t *testing.T) {
+		key := "tg:" + rand.Text()
+		photo := func(fileID, caption string) Message {
+			t.Helper()
+			m, err := NewMessage(PhotoType, "", fileID, caption)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return m
+		}
+		m := photo("file", "caption")
+		first, created, err := service.Create(ctx, creatorID, audienceID, m, key)
+		if err != nil || !created {
+			t.Fatalf("first create: created=%t err=%v", created, err)
+		}
+		replay, created, err := service.Create(ctx, creatorID, audienceID, m, key)
+		if err != nil || created || replay.id != first.id || replay.message != m {
+			t.Fatalf("replay: campaign=%+v created=%t err=%v", replay, created, err)
+		}
+		for _, changed := range []Message{photo("other", "caption"), photo("file", "other")} {
+			if _, _, err := service.Create(ctx, creatorID, audienceID, changed, key); !errors.Is(err, ErrIdempotencyConflict) {
+				t.Fatalf("changed media: %v", err)
+			}
+		}
+		if err := service.UpdateCampaign(ctx, creatorID, first.id, "text"); !errors.Is(err, ErrTextForbidden) {
+			t.Fatalf("text update on photo: %v", err)
+		}
+	})
 }

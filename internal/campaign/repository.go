@@ -20,6 +20,7 @@ type Repository struct {
 func NewRepository(pool *pgxpool.Pool) *Repository {
 	return &Repository{pool: pool}
 }
+
 func (r *Repository) ReadyCampaigns(ctx context.Context, cursor *CampaignCursor, currentTime time.Time) ([]ReadyCampaign, error) {
 	sql := `SELECT id, creator_id, scheduled_at
 			FROM campaigns
@@ -404,8 +405,9 @@ func (r *Repository) GetCampaigns(ctx context.Context, userID int64) ([]Campaign
 }
 
 func (r *Repository) Create(ctx context.Context, campaign *Campaign, hash [32]byte, idempKey string) (*Campaign, bool, error) {
-	sql := `INSERT INTO campaigns(creator_id, audience_id, idempotency_key, request_hash, status, message_type, message_text)
-	VALUES ($1,$2,$3,$4,$5,$6,$7)
+	sql := `INSERT INTO campaigns(creator_id, audience_id, idempotency_key,
+		request_hash, status, message_type, message_text, message_file_id, message_caption)
+	VALUES ($1,$2,$3,$4,$5,$6,NULLIF($7, ''), NULLIF($8, ''), NULLIF($9, ''))
 	ON CONFLICT (creator_id, idempotency_key) DO NOTHING
 	RETURNING id, created_at;`
 
@@ -421,6 +423,8 @@ func (r *Repository) Create(ctx context.Context, campaign *Campaign, hash [32]by
 		campaign.status,
 		campaign.message.messageType,
 		campaign.message.text,
+		campaign.message.fileID,
+		campaign.message.caption,
 	).Scan(&createdCamp.id, &createdCamp.createdAt)
 
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {

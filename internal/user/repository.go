@@ -23,6 +23,21 @@ func NewRepository(pool *pgxpool.Pool) *Repository {
 	return &Repository{pool: pool}
 }
 
+func (r *Repository) GetUserIDByTelegramID(ctx context.Context, telegramUserID int64) (int64, error) {
+	sql := `SELECT id FROM users WHERE telegram_user_id=$1;`
+
+	var userID int64
+	if err := r.pool.QueryRow(ctx, sql, telegramUserID).Scan(&userID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return 0, ErrUserNotFound
+		}
+
+		return 0, fmt.Errorf("getUserIDByTelegramID/ query user: %w", err)
+	}
+
+	return userID, nil
+}
+
 func (r *Repository) BindTelegram(ctx context.Context, tokenHash [32]byte, telegramUserID int64) error {
 	sql := `SELECT creator_id FROM tg_token
 	WHERE token_hash = $1 AND expires_at > clock_timestamp()

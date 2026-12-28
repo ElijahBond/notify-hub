@@ -132,7 +132,7 @@ func TestCampaign_Reschedule(t *testing.T) {
 			creatorID:  2,
 			audienceID: 3,
 			status:     status,
-			message:    Message{messageType: textType, text: "Hello"},
+			message:    Message{messageType: TextType, text: "Hello"},
 			createdAt:  now.Add(-3 * time.Hour),
 		}
 		switch status {
@@ -192,7 +192,7 @@ func campaignForTransition(status CampaignStatus, now time.Time) Campaign {
 	c := Campaign{
 		id: 1, creatorID: 2, audienceID: 3,
 		status:    status,
-		message:   Message{messageType: textType, text: "Hello"},
+		message:   Message{messageType: TextType, text: "Hello"},
 		createdAt: now.Add(-4 * time.Hour),
 	}
 	if status != Draft {

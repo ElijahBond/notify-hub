@@ -168,6 +168,8 @@ func (h *Handler) UpdateCampaign(c *echo.Context) error {
 		switch {
 		case errors.Is(err, ErrTextRequired):
 			return echo.NewHTTPError(http.StatusBadRequest, ErrTextRequired.Error())
+		case errors.Is(err, ErrTextForbidden):
+			return echo.NewHTTPError(http.StatusBadRequest, ErrTextForbidden.Error())
 		case errors.Is(err, ErrCampaignNotFound):
 			return echo.NewHTTPError(http.StatusNotFound, ErrCampaignNotFound.Error())
 		case errors.Is(err, ErrInvalidCampaignStatus):
@@ -241,15 +243,16 @@ func (h *Handler) CreateCampaign(c *echo.Context) error {
 	}
 
 	idempKey := c.Request().Header.Get("Idempotency-Key")
-	if strings.TrimSpace(idempKey) == "" {
+	if strings.TrimSpace(idempKey) == "" || strings.HasPrefix(idempKey, "tg:") {
 		return echo.NewHTTPError(http.StatusBadRequest, "invalid idempotency key")
 	}
-
-	campaignPtr, isNew, err := h.service.Create(c.Request().Context(), userPtr.ID, req.AudienceID, req.MessageText, idempKey)
+	msg, err := NewMessage(TextType, req.MessageText, "", "")
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, err.Error())
+	}
+	campaignPtr, isNew, err := h.service.Create(c.Request().Context(), userPtr.ID, req.AudienceID, msg, idempKey)
 	if err != nil {
 		switch {
-		case errors.Is(err, ErrTextRequired):
-			return echo.NewHTTPError(http.StatusBadRequest, ErrTextRequired.Error())
 		case errors.Is(err, ErrAudienceID):
 			return echo.NewHTTPError(http.StatusBadRequest, ErrAudienceID.Error())
 		case errors.Is(err, ErrAudienceNotFound):

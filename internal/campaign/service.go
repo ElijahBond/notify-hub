@@ -149,7 +149,10 @@ func (s *Service) UpdateCampaign(ctx context.Context, userID, campID int64, newM
 		return fmt.Errorf("update campaign: %w", err)
 	}
 
-	msg, err := NewMessage(camp.message.messageType, newMessageText, camp.message.fileID, camp.message.caption)
+	if camp.message.messageType != TextType {
+		return ErrTextForbidden
+	}
+	msg, err := NewMessage(TextType, newMessageText, "", "")
 	if err != nil {
 		return fmt.Errorf("update campaign: %w", err)
 	}
@@ -173,14 +176,9 @@ func (s *Service) Create(
 	ctx context.Context,
 	userID,
 	audienceID int64,
-	messageText,
+	msg Message,
 	idempKey string,
 ) (*Campaign, bool, error) {
-	msg, err := NewMessage(textType, messageText, "", "")
-	if err != nil {
-		return nil, false, fmt.Errorf("create new message: %w", err)
-	}
-
 	campaign, err := NewCampaign(userID, audienceID, msg)
 	if err != nil {
 		return nil, false, fmt.Errorf("create new campaign: %w", err)
@@ -190,10 +188,14 @@ func (s *Service) Create(
 		AudienceID  int64       `json:"audience_id"`
 		MessageType MessageType `json:"message_type"`
 		MessageText string      `json:"message_text"`
+		FileID      string      `json:"file_id,omitempty"`
+		Caption     string      `json:"caption,omitempty"`
 	}{
 		AudienceID:  campaign.audienceID,
 		MessageType: campaign.message.messageType,
 		MessageText: campaign.message.text,
+		FileID:      msg.fileID,
+		Caption:     msg.caption,
 	}
 
 	stByte, err := json.Marshal(st)

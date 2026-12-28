@@ -28,14 +28,14 @@ type Message struct {
 type MessageType string
 
 const (
-	textType      MessageType = "text"
-	photoType     MessageType = "photo"
-	videoType     MessageType = "video"
-	videoNoteType MessageType = "video_note"
-	voiceType     MessageType = "voice"
-	audioType     MessageType = "audio"
-	documentType  MessageType = "document"
-	animationType MessageType = "animation"
+	TextType      MessageType = "text"
+	PhotoType     MessageType = "photo"
+	VideoType     MessageType = "video"
+	VideoNoteType MessageType = "video_note"
+	VoiceType     MessageType = "voice"
+	AudioType     MessageType = "audio"
+	DocumentType  MessageType = "document"
+	AnimationType MessageType = "animation"
 )
 
 type CampaignStatus string
@@ -219,7 +219,7 @@ func NewMessage(
 
 	// validation
 	switch messageType {
-	case textType:
+	case TextType:
 		if text == "" {
 			return Message{}, ErrTextRequired
 		}
@@ -230,14 +230,14 @@ func NewMessage(
 			return Message{}, ErrCaptionForbidden
 		}
 
-	case photoType, videoType, voiceType, audioType, documentType, animationType:
+	case PhotoType, VideoType, VoiceType, AudioType, DocumentType, AnimationType:
 		if text != "" {
 			return Message{}, ErrTextForbidden
 		}
 		if fileID == "" {
 			return Message{}, ErrFileIDRequired
 		}
-	case videoNoteType:
+	case VideoNoteType:
 		if text != "" {
 			return Message{}, ErrTextForbidden
 		}
@@ -257,4 +257,8 @@ func NewMessage(
 		fileID:      fileID,
 		caption:     caption,
 	}, nil
+}
+
+func (c *Campaign) ID() int64 {
+	return c.id
 }

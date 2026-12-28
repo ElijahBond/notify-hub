@@ -24,6 +24,7 @@ type userRepository interface {
 	DeleteRefreshToken(ctx context.Context, hash [32]byte) error
 	CreateLink(ctx context.Context, userID int64, tokenHash [32]byte) (time.Time, error)
 	BindTelegram(ctx context.Context, tokenHash [32]byte, telegramUserID int64) error
+	GetUserIDByTelegramID(ctx context.Context, telegramUserID int64) (int64, error)
 }
 
 type Service struct {
@@ -38,6 +39,10 @@ func NewService(repo userRepository, privateKey *rsa.PrivateKey, botUsername str
 		privateKey:  privateKey,
 		botUsername: botUsername,
 	}
+}
+
+func (s *Service) GetUserIDByTelegramID(ctx context.Context, telegramUserID int64) (int64, error) {
+	return s.repo.GetUserIDByTelegramID(ctx, telegramUserID)
 }
 
 func (s *Service) BindTelegram(ctx context.Context, token string, telegramUserID int64) error {

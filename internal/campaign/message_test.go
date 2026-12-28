@@ -15,21 +15,21 @@ func TestNewMessage(t *testing.T) {
 	}{
 		{
 			name:  "preserve text formatting and clear blank fields",
-			input: Message{messageType: textType, text: formatted, fileID: " ", caption: "\t"},
-			want:  Message{messageType: textType, text: formatted},
+			input: Message{messageType: TextType, text: formatted, fileID: " ", caption: "\t"},
+			want:  Message{messageType: TextType, text: formatted},
 		},
 		{
 			name:  "trim video note file ID",
-			input: Message{messageType: videoNoteType, text: " ", fileID: " abc\t", caption: "\n"},
-			want:  Message{messageType: videoNoteType, fileID: "abc"},
+			input: Message{messageType: VideoNoteType, text: " ", fileID: " abc\t", caption: "\n"},
+			want:  Message{messageType: VideoNoteType, fileID: "abc"},
 		},
-		{name: "empty text", input: Message{messageType: textType}, wantErr: ErrTextRequired},
-		{name: "blank text", input: Message{messageType: textType, text: " \n\t"}, wantErr: ErrTextRequired},
-		{name: "text with file", input: Message{messageType: textType, text: "hello", fileID: "abc"}, wantErr: ErrFileIDForbidden},
-		{name: "text with caption", input: Message{messageType: textType, text: "hello", caption: "caption"}, wantErr: ErrCaptionForbidden},
-		{name: "video note without file", input: Message{messageType: videoNoteType, fileID: " "}, wantErr: ErrFileIDRequired},
-		{name: "video note with text", input: Message{messageType: videoNoteType, fileID: "abc", text: "hello"}, wantErr: ErrTextForbidden},
-		{name: "video note with caption", input: Message{messageType: videoNoteType, fileID: "abc", caption: "caption"}, wantErr: ErrCaptionForbidden},
+		{name: "empty text", input: Message{messageType: TextType}, wantErr: ErrTextRequired},
+		{name: "blank text", input: Message{messageType: TextType, text: " \n\t"}, wantErr: ErrTextRequired},
+		{name: "text with file", input: Message{messageType: TextType, text: "hello", fileID: "abc"}, wantErr: ErrFileIDForbidden},
+		{name: "text with caption", input: Message{messageType: TextType, text: "hello", caption: "caption"}, wantErr: ErrCaptionForbidden},
+		{name: "video note without file", input: Message{messageType: VideoNoteType, fileID: " "}, wantErr: ErrFileIDRequired},
+		{name: "video note with text", input: Message{messageType: VideoNoteType, fileID: "abc", text: "hello"}, wantErr: ErrTextForbidden},
+		{name: "video note with caption", input: Message{messageType: VideoNoteType, fileID: "abc", caption: "caption"}, wantErr: ErrCaptionForbidden},
 		{name: "unknown type", input: Message{messageType: "unknown", text: "hello"}, wantErr: ErrUnknownType},
 	}
 
@@ -39,7 +39,7 @@ func TestNewMessage(t *testing.T) {
 		})
 	}
 
-	for _, kind := range []MessageType{photoType, videoType, voiceType, audioType, documentType, animationType} {
+	for _, kind := range []MessageType{PhotoType, VideoType, VoiceType, AudioType, DocumentType, AnimationType} {
 		t.Run(string(kind), func(t *testing.T) {
 			t.Run("with caption", func(t *testing.T) {
 				checkMessage(t, Message{messageType: kind, fileID: " abc ", caption: formatted},

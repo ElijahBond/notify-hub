@@ -34,6 +34,14 @@ func NewAudience(creatorID int64, name, inviteToken string) (*Audience, error) {
 	}, nil
 }
 
+func (a *Audience) ID() int64 {
+	return a.id
+}
+
+func (a *Audience) Name() string {
+	return a.name
+}
+
 func (a *Audience) Rename(newName string) error {
 	newName, err := validateName(newName)
 	if err != nil {
