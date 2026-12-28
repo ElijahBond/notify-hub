@@ -199,6 +199,7 @@ func TestCampaignDialog(t *testing.T) {
 	answer("нет активных")
 	exec("INSERT INTO subscribers(telegram_user_id) VALUES($1)", owner)
 	defer exec("DELETE FROM subscribers WHERE telegram_user_id=$1", owner)
+	defer exec("DELETE FROM delivery_tasks WHERE campaign_id IN (SELECT id FROM campaigns WHERE creator_id=$1)", creator)
 	exec("INSERT INTO subscriptions(audience_id,subscriber_id) SELECT $1,id FROM subscribers WHERE telegram_user_id=$2", audience, owner)
 	click(owner, start)
 	next("editMessageText")
@@ -206,6 +207,13 @@ func TestCampaignDialog(t *testing.T) {
 	click(owner, start)
 	next("editMessageText")
 	answer("не в черновиках")
+	var tasks int
+	err = pool.QueryRow(ctx, `SELECT count(*) FROM delivery_tasks d
+        JOIN campaigns c ON c.id=d.campaign_id JOIN subscribers s ON s.id=d.subscriber_id
+        WHERE c.creator_id=$1 AND c.status='Active' AND s.telegram_user_id=$2 AND d.status='Pending'`, creator, owner).Scan(&tasks)
+	if err != nil || tasks != 1 {
+		t.Fatalf("pending tasks=%d err=%v", tasks, err)
+	}
 	var total, drafts, active int
 	err = pool.QueryRow(ctx, `SELECT count(*),count(*) FILTER(WHERE status='Draft'),
 		count(*) FILTER(WHERE status='Active' AND message_type='photo' AND message_text IS NULL AND message_file_id='photo-id' AND message_caption='caption')

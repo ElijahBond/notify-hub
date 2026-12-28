@@ -45,10 +45,16 @@ func lifecyclePool(t *testing.T, ctx context.Context) *pgxpool.Pool {
 			t.Error(err)
 		}
 	})
-	for _, table := range []string{"users", "audiences", "subscriptions", "campaigns"} {
+	for _, table := range []string{"users", "audiences", "subscribers", "subscriptions", "campaigns", "delivery_tasks"} {
 		if _, err = pool.Exec(ctx, "CREATE TABLE "+table+" (LIKE public."+table+" INCLUDING ALL)"); err != nil {
 			t.Fatal(err)
 		}
+	}
+	// LIKE INCLUDING ALL не переносит внешние ключи.
+	if _, err = pool.Exec(ctx, `ALTER TABLE delivery_tasks
+		ADD FOREIGN KEY (campaign_id) REFERENCES campaigns(id),
+		ADD FOREIGN KEY (subscriber_id) REFERENCES subscribers(id)`); err != nil {
+		t.Fatal(err)
 	}
 	return pool
 }
@@ -66,6 +72,7 @@ func TestCampaignLifecycle(t *testing.T) {
 	}
 	exec(`INSERT INTO users(name,email,password_hash) VALUES('owner','test@example.test','unused');
 		INSERT INTO audiences(creator_id,name,invite_token) VALUES(1,'with subscriber','one'),(1,'empty','two');
+		INSERT INTO subscribers(telegram_user_id) VALUES(101);
 		INSERT INTO subscriptions(audience_id,subscriber_id) VALUES(1,1)`)
 	create := func(audience int64) int64 {
 		t.Helper()
@@ -90,6 +97,7 @@ func TestCampaignLifecycle(t *testing.T) {
 		t.Helper()
 		var ok bool
 		err := pool.QueryRow(ctx, `SELECT status=$2 AND message_text=$3 AND counts_toward_daily_quota=$4
+			AND (SELECT count(*) FROM delivery_tasks WHERE campaign_id=$1) = CASE WHEN $4 THEN 1 ELSE 0 END
 			FROM campaigns WHERE id=$1`, id, status, body, charged).Scan(&ok)
 		if err != nil || !ok {
 			t.Fatalf("campaign %d: want %s, %q, charged=%t, err=%v", id, status, body, charged, err)
@@ -148,6 +156,11 @@ func TestCampaignLifecycle(t *testing.T) {
 	left, right = create(1), create(1)
 	a, b = race(func() error { return start(left) }, func() error { return start(right) })
 	oneWinner(a, b, campaign.ErrDailyQuotaExceeded)
+	if a != nil {
+		left, right = right, left
+	}
+	check(left, "Active", "before", true)
+	check(right, "Draft", "before", false)
 	overdue, emptyDue := due(1), due(2)
 	if err := processDueCampaigns(ctx, svc); err != nil {
 		t.Fatal(err)

@@ -85,32 +85,49 @@ func (r *Repository) StartCampaign(ctx context.Context, newCamp Campaign) (Campa
 		return Campaign{}, fmt.Errorf("start campaign/audience lock: %w", err)
 	}
 	//
+	sqlCampaignLock := `SELECT status, scheduled_at FROM campaigns WHERE id = $1 FOR UPDATE;`
+	var currentStatus CampaignStatus
+	var currentScheduledAt *time.Time
+	if err = tx.QueryRow(ctx, sqlCampaignLock, newCamp.id).Scan(&currentStatus, &currentScheduledAt); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Campaign{}, ErrCampaignNotFound
+		}
+		return Campaign{}, fmt.Errorf("start campaign/campaign lock: %w", err)
+	}
+
+	if newCamp.status != currentStatus {
+		return Campaign{}, ErrInvalidCampaignStatus
+	}
+
+	newCamp.scheduledAt = currentScheduledAt
+	//
 	currentTime := time.Now()
 	if err = newCamp.Start(currentTime); err != nil {
 		return Campaign{}, fmt.Errorf("start campaign/validate transition: %w", err)
 	}
 	//
-	sqlOneActive := `SELECT EXISTS (
-		SELECT 1
-		FROM subscriptions
-		WHERE audience_id = $1 AND is_active = TRUE);`
+	sqlDeliveryTasks := `INSERT INTO delivery_tasks (campaign_id, subscriber_id, status)
+	SELECT $1, subscriber_id, 'Pending'
+	FROM subscriptions
+	WHERE is_active = TRUE AND audience_id = $2;`
 
-	var haveActive bool
-	if err = tx.QueryRow(ctx, sqlOneActive, newCamp.audienceID).Scan(&haveActive); err != nil {
-		return Campaign{}, fmt.Errorf("start campaign/search active subscribers: %w", err)
+	tag, err := tx.Exec(ctx, sqlDeliveryTasks, newCamp.id, newCamp.audienceID)
+	if err != nil {
+		return Campaign{}, fmt.Errorf("start campaign/insert delivery tasks: %w", err)
 	}
-	if !haveActive && newCamp.scheduledAt == nil {
-		return Campaign{}, ErrAudienceIsEmpty
-	}
-	if !haveActive && newCamp.scheduledAt != nil {
-		// установить статус Completed
-		err = newCamp.Complete(time.Now())
-		if err != nil {
-			return Campaign{}, err
+
+	if tag.RowsAffected() == 0 {
+		if newCamp.scheduledAt == nil {
+			return Campaign{}, ErrAudienceIsEmpty
+		}
+
+		if err = newCamp.Complete(time.Now()); err != nil {
+			return Campaign{}, fmt.Errorf("start campaign/mark complete campaign: %w", err)
 		}
 	}
 
-	if userRole == user.Demo && haveActive {
+	// проверка квот
+	if userRole == user.Demo && newCamp.status == Active {
 		sqlCount := `SELECT COUNT(*) FILTER (WHERE status = 'Active'), 
 			COUNT(*) FILTER (
 				WHERE started_at >= date_trunc('day', $2, 'UTC') 
@@ -161,7 +178,7 @@ func (r *Repository) StartCampaign(ctx context.Context, newCamp Campaign) (Campa
 		sqlUpd,
 		newCamp.startedAt,
 		newCamp.status,
-		haveActive,
+		newCamp.status == Active,
 		newCamp.closedAt,
 		newCamp.creatorID,
 		expectedStatus,
