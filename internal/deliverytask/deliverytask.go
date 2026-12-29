@@ -18,6 +18,11 @@ type DeliveryTask struct {
 	resultReason      string
 }
 
+type ClaimedTask struct {
+	DeliveryTask
+	LeaseToken string
+}
+
 type DeliveryStatus string
 
 const (
@@ -37,6 +42,8 @@ var (
 	ErrAttemptNotStarted     = errors.New("delivery attempt not started")
 	ErrInvalidTime           = errors.New("invalid time")
 	ErrEmptyResultReason     = errors.New("empty result reason")
+	ErrAttemptNotAllowed     = errors.New("attempt not allowed")
+	ErrLeaseLost             = errors.New("lease lost")
 )
 
 func NewDeliveryTask(subscriberID, campaignID int64) (*DeliveryTask, error) {
